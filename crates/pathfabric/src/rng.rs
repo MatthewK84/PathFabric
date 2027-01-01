@@ -17,6 +17,7 @@ pub(crate) enum Purpose {
     Contracts,
     Bootstrap,
     Hardware,
+    Heston,
 }
 
 impl Purpose {
@@ -29,6 +30,7 @@ impl Purpose {
             Self::Contracts => 5,
             Self::Bootstrap => 6,
             Self::Hardware => 7,
+            Self::Heston => 8,
         }
     }
 }

@@ -32,6 +32,7 @@ mod estimator;
 pub mod experiments;
 mod greeks;
 pub mod hardware;
+pub mod heston;
 pub mod history;
 pub mod hypothesis;
 pub mod intervals;

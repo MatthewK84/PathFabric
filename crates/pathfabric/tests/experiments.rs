@@ -2,8 +2,9 @@
 
 use pathfabric::conformal::{recency_weights, weighted_quantile};
 use pathfabric::experiments::{
-    RegimeShift, covered, misspecification_curve, regime_shift_coverage,
+    RegimeShift, covered, misspecification_curve, random_vol_curve, regime_shift_coverage,
 };
+use pathfabric::heston::Heston;
 use pathfabric::{EngineError, Market};
 
 type TestResult = Result<(), EngineError>;
@@ -39,6 +40,26 @@ fn coverage_falls_as_actual_volatility_rises() -> TestResult {
     assert!((curve[1].coverage - 0.9).abs() < 0.015);
     assert!(curve.windows(2).all(|w| w[1].coverage < w[0].coverage));
     assert!(curve[3].coverage < 0.62);
+    Ok(())
+}
+
+#[test]
+fn random_volatility_hides_missed_losses() -> TestResult {
+    let truth = Heston {
+        spot: 100.0,
+        rate: 0.05,
+        variance: 0.04,
+        long_variance: 0.04,
+        reversion: 2.0,
+        vol_of_vol: 0.0,
+        correlation: -0.7,
+    };
+    let curve = |level| random_vol_curve(&MARKET, &truth, 1.0, level, &[0.0, 1.0], 5);
+    let (usual, strict) = (curve(0.9)?, curve(0.99)?);
+    assert!((usual[0].coverage - 0.9).abs() < 0.005);
+    assert!(usual[1].coverage > 0.91, "{:?}", usual[1]);
+    assert!(strict[1].below > 5.0 * strict[0].below, "{:?}", strict[1]);
+    assert!(strict[1].above < 2.0 * strict[0].above, "{:?}", strict[1]);
     Ok(())
 }
 

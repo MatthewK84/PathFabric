@@ -12,6 +12,7 @@ PathFabric began as a project on conformal prediction. These notes keep that wor
 | Far barriers | It hid the problem | Steering paths toward the barrier |
 | One-day loss limits on real prices | Barely | Scaling losses by fast volatility |
 | A model with the wrong volatility | No | A better model |
+| A market with random volatility | No, and total coverage hides it | A better model |
 
 Two lessons apply throughout:
 
@@ -79,6 +80,18 @@ Coverage averaged over groups, with the worst group in brackets:
 
 - **Conformal matters most for barriers.** It still helps there at 2,048 paths. For other payoffs, the normal interval is good enough from 512.
 - **Correct can still mean too wide to use.** With a far barrier, a short run sees almost no variation and reports almost no error. Honest 90% intervals are then up to 671 times as wide as the normal ones at 128 paths. That falls to 4.7 times at 512 and 1.6 times at 2,048. Unlikely Asian payoffs have the same problem, but only at 128 paths.
+
+### When volatility is random
+
+Everything so far assumes a constant volatility. Here the intervals still do, but the prices come from Heston's market, where volatility moves at random and tends to rise when prices fall. Its average variance matches the constant one, so only the shape differs.
+
+![Coverage and missed losses of constant-volatility intervals against the volatility of volatility](heston.png)
+
+- **Total coverage is a poor alarm.** The one-year 90% interval holds 93% of prices at the strongest setting, which looks safe.
+- **The misses move to one side.** A 99% interval should miss large losses 0.5% of the time. It misses them 3.3% of the time, more than six times as often, and nearly never misses on the way up.
+- **Calibration cannot see it.** The interval does what it promised for the market it was built on. Only a better model, or data from the real market, helps.
+
+Volatility returns to its average at a speed of 2 per year, with a correlation of -0.7 to the price. [`heston.json`](heston.json) also has one-month intervals. The simulator matches two exact prices published by Broadie and Kaya (2006), 6.8061 and 34.9998, within sampling error.
 
 ### Value at Risk on real prices
 
@@ -165,13 +178,16 @@ Greek intervals repeat these steps for delta, gamma and vega separately.
 
 - Aich, Aich and Jain (2025), [*Temporal conformal prediction: rolling calibration for financial risk forecasting*](https://arxiv.org/abs/2507.05470).
 - Al-Mashumah and Dani (2026), [*Conformal prediction intervals for daily equity returns under volatility regimes*](https://ojs.uajy.ac.id/index.php/jbi/article/download/15190/4690).
+- Andersen (2008), *Simple and efficient simulation of the Heston stochastic volatility model*. Source of the time steps.
 - Barber, Candes, Ramdas and Tibshirani (2023), *Conformal prediction beyond exchangeability*.
 - Barone-Adesi, Giannopoulos and Vosper (1999), [*VaR without correlations for portfolios of derivative securities*](https://core.ac.uk/download/20642445.pdf).
 - Boudoukh, Richardson and Whitelaw (1998), *The best of both worlds*.
+- Broadie and Kaya (2006), [*Exact simulation of stochastic volatility and other affine jump diffusion processes*](https://business.columbia.edu/sites/default/files-efs/pubfiles/1854/1854.pdf). Source of the two benchmark prices.
 - Christoffersen (1998), *Evaluating interval forecasts*.
 - Diebold and Mariano (1995), *Comparing predictive accuracy*.
 - Gibbs and Candes (2021), *Adaptive conformal inference under distribution shift*.
 - Hall (1992), *On the removal of skewness by transformation*. Source of the skewness correction.
+- Heston (1993), *A closed-form solution for options with stochastic volatility*.
 - Holm (1979), *A simple sequentially rejective multiple test procedure*.
 - Hull and White (1998), [*Incorporating volatility updating into the historical simulation method for value-at-risk*](https://www.risk.net/journal-of-risk/2161156/incorporating-volatility-updating-into-the-historical-simulation-method-for-value-at-risk).
 - J.P. Morgan and Reuters (1996), *RiskMetrics technical document*. Source of the fast volatility model.

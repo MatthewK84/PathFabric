@@ -5,6 +5,7 @@ use rand_distr::{Distribution, StandardNormal};
 use crate::conformal::{outcome_interval, recency_weights};
 use crate::engine::outcomes;
 use crate::error::{EngineError, in_range};
+use crate::heston::Heston;
 use crate::market::{Contract, Market, Payoff, Scheme, SimConfig, Variance};
 use crate::numeric::count;
 use crate::parallel::map_chunks;
@@ -142,4 +143,75 @@ pub fn regime_shift_coverage(
             RegimePoint { time, equal: share * equal, recent: share * recent }
         })
         .collect())
+}
+
+/// Coverage when the true volatility is itself random.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RandomVolPoint {
+    /// Volatility of variance in the true market. Zero means constant.
+    pub vol_of_vol: f64,
+    /// Share of outcomes inside the interval.
+    pub coverage: f64,
+    /// Share of outcomes under its lower end.
+    pub below: f64,
+    /// Share of outcomes over its upper end.
+    pub above: f64,
+}
+
+/// Paths behind each coverage figure.
+const OUTCOMES: u32 = 200_000;
+/// Time steps to expiry in the random-volatility market.
+const HESTON_STEPS: u32 = 100;
+
+/// Coverage of terminal-price intervals calibrated at a constant `market.vol`
+/// when outcomes come from Heston's market with the same average variance.
+///
+/// `truth` gives the reversion and correlation. Its other fields follow
+/// `market`, so that only the shape of the randomness differs.
+///
+/// # Errors
+/// Returns [`EngineError`] for invalid inputs.
+pub fn random_vol_curve(
+    market: &Market,
+    truth: &Heston,
+    maturity: f64,
+    level: f64,
+    vols_of_vol: &[f64],
+    seed: u64,
+) -> Result<Vec<RandomVolPoint>, EngineError> {
+    let contract = Contract { payoff: Payoff::EuropeanCall, strike: market.spot, maturity };
+    let config = SimConfig {
+        paths: OUTCOMES,
+        steps: 1,
+        seed,
+        scheme: Scheme::Exact,
+        variance: Variance { antithetic: false, control: false },
+    };
+    let interval = outcome_interval(&outcomes(market, &contract, &config)?.terminal, level)?;
+    let fresh = SimConfig { seed: seed.wrapping_add(1), ..config };
+    let variance = market.vol * market.vol;
+    let base = Heston {
+        spot: market.spot,
+        rate: market.rate,
+        variance,
+        long_variance: variance,
+        ..*truth
+    };
+    vols_of_vol
+        .iter()
+        .map(|&vol_of_vol| {
+            let sample = if vol_of_vol > 0.0 {
+                let actual = Heston { vol_of_vol, ..base };
+                actual.terminal(maturity, OUTCOMES, HESTON_STEPS, fresh.seed)?
+            } else {
+                outcomes(market, &contract, &fresh)?.terminal
+            };
+            let share = |hit: &dyn Fn(f64) -> bool| {
+                sample.iter().map(|s| f64::from(hit(*s))).sum::<f64>() / count(sample.len())
+            };
+            let below = share(&|s| s < interval.lower);
+            let above = share(&|s| s > interval.upper);
+            Ok(RandomVolPoint { vol_of_vol, coverage: 1.0 - below - above, below, above })
+        })
+        .collect()
 }

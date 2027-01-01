@@ -188,6 +188,8 @@ cargo run --release --bin calibrate -- web/src/calibration.json docs/coverage.js
 pip install -r reference/requirements-dev.txt
 python3 reference/plot_coverage.py
 cargo run --release --bin compare -- docs/intervals.json docs/intervals.md
+cargo run --release --bin heston -- docs/heston.json
+python3 reference/plot_heston.py
 ```
 
 [data/README.md](data/README.md) explains how to rerun the Value at Risk backtest.
