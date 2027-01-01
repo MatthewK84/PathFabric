@@ -10,8 +10,9 @@ step fails, keep the message. It is useful.
 
 - A **Zybo Z7-20**. The Z7-10 has a smaller chip and will not work.
 - A **micro USB data cable**. Some cables only charge.
-- A **5 V, 2.5 A supply** with a 2.1 mm center-positive plug. USB power works for the first tests, but
-  the board resets if it draws more than about 0.75 A.
+- **Power.** The USB cable can power the board for every test, if the laptop's port supplies enough. A
+  USB 3 or fast-charging port is best, because the board resets at about 0.75 A. A 5 V, 2.5 A supply
+  with a 2.1 mm center-positive plug removes that limit.
 - **Vivado**. You do not need a trial or paid license. Version 2025.2 and earlier are free for this
   chip with no license file. Version 2026.1 needs a free Basic license, renewed yearly. When you
   install, keep **Zynq-7000** and **Install Cable Drivers** ticked.
@@ -100,12 +101,13 @@ Do this with the power switch (SW4) **off**.
 | Part | Setting |
 |---|---|
 | **JP5**, programming mode | **JTAG**: the two right-hand pins |
-| **JP6**, power source | **WALL** for the 5 V supply, or **USB** |
-| **J17** | The 5 V supply |
-| **J12**, marked PROG UART | The USB cable to your laptop |
+| **JP6**, power source | **USB** if the cable powers the board. **WALL** only with a 5 V supply in J17 |
+| **J12**, marked PROG UART | The USB cable, straight to your laptop and not through a hub |
+| **SW0 to SW3** | Any position. The design does not use them |
 | Heat sink | Clear of anything that blocks air |
 
-Switch SW4 on. The **PGOOD** light should come on and stay on.
+Switch SW4 on. The **PGOOD** light should come on and stay on. Keep the laptop plugged in, and stop it
+from going to sleep during the soak test.
 
 The board reads JP5 only when it powers up. After you move that jumper, switch the board off for at
 least a second.
@@ -153,7 +155,8 @@ timing.
 
 ### Test 4: power
 
-Use the 5 V supply for this one, and unplug anything else from the board.
+Unplug anything else from the board. This works over USB or with the 5 V supply, but note which one
+you used. The watts assume exactly 5 V, and a USB port can sit a few percent below that.
 
 ```bat
 vivado -mode batch -source hw/vivado/run.tcl -tclargs power 60
@@ -206,8 +209,8 @@ Also note your Vivado version and the board revision, printed on the underside.
 | An error about the license or part | Zynq-7000 support or the free license is missing | Add Zynq-7000 devices in the installer. For 2026.1, get the free Basic license |
 | `No Zybo Z7-20 found` | Cable, power or driver | Check that PGOOD is on. Try another cable. Close any open Hardware Manager. Reinstall the cable drivers |
 | `does not answer as PathFabric` or `did not finish` | No clock, or an old bitstream | Switch the board off and on, rebuild, and try again |
-| PGOOD flickers, or DONE goes out | Not enough power | Set JP6 to WALL and use the 5 V supply |
-| `MISMATCH` lines | Timing, heat or power | Check that the build passed timing. Repeat with the 5 V supply on a cool board. Keep the output |
+| PGOOD flickers, or DONE goes out | Not enough power | Try another USB port. If it happens again, set JP6 to WALL and use a 5 V supply |
+| `MISMATCH` lines | Timing, heat or power | Check that the build passed timing. Repeat on a cool board, with a 5 V supply if you have one. Keep the output |
 | `current readings make no sense` | The sensor was not read correctly | Keep the output. Use `out/power.txt` for now, and call it an estimate |
 | `Stopped at ... C` | Too hot | Switch off. Fit the fan that Digilent sells for this board |
 
