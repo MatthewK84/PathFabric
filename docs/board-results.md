@@ -9,7 +9,7 @@ Built with Vivado 2025.2.
 |---|---|
 | 25 contracts, every running sum | Same integers as the Rust model on all eight lanes |
 | 30-minute soak | 134 rounds, 3,350 pricings, no mismatches |
-| Chip temperature | Level at 47.6 C after 30 minutes, with no fan |
+| Chip temperature | Level at 47.6 C after 30 minutes |
 
 Every price is within two standard errors of its reference, which has no sampling noise. This table
 comes from the board's raw sums:
