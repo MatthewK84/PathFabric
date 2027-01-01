@@ -22,3 +22,4 @@ __pycache__/
 *.pyd
 .ipynb_checkpoints
 .pytest_cache/
+*.cdx.json

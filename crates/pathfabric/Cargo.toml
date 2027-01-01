@@ -6,6 +6,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage = "https://matthewk84.github.io/PathFabric/"
+documentation = "https://docs.rs/pathfabric"
+readme = "README.md"
+keywords = ["options", "monte-carlo", "finance", "greeks", "fpga"]
+categories = ["finance", "mathematics", "simulation"]
+# The tools in src/bin write files in this repository, so they stay here.
+exclude = ["src/bin"]
 
 [features]
 default = ["parallel"]

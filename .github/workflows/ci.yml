@@ -25,6 +25,29 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  oldest-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use the version that Cargo.toml promises
+        run: |
+          version="$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)"
+          rustup toolchain install "$version" --profile minimal && rustup default "$version"
+      - run: cargo check --workspace --all-targets --locked
+      - run: cargo test --package pathfabric --lib --release --locked
+
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fail on known vulnerabilities and unexpected licenses
+        uses: EmbarkStudios/cargo-deny-action@bf6969bd3a28ab1842040f7b8c52369e73543eba # v2.1.5
+      - run: npm audit --audit-level=moderate
+        working-directory: web
+      - run: cargo package --package pathfabric --locked
+
   python:
     uses: ./.github/workflows/wheels.yml
 

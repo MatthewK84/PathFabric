@@ -122,18 +122,38 @@ The [open issues](https://github.com/MatthewK84/PathFabric/issues) list what cou
 - **Variance reduction:** antithetic pairs, control variates and importance sampling for barriers.
 - **Greeks:** delta, gamma and vega, each with a standard error.
 - **Reference values:** closed forms and deterministic quadrature for every payoff.
+- **Python and Rust:** the same engine and the same digits from either.
 - **Reproducible:** one seed gives the same result at any thread count, and in the browser.
 - **Tested demo:** Chrome, Firefox, Safari's engine and a phone layout, with an accessibility scan and every chart as a table.
 - **FPGA design:** VHDL for one product, a bit-exact Rust model and tests that compare them.
 - **Research tools:** conformal, bootstrap and skewness-corrected intervals, and a Value at Risk backtest with ten methods.
 
-## Use the library
+## Use it from Python
 
-The crate is not on crates.io. Add it from the repository:
+Wheels for Linux, macOS and Windows need no compiler:
+
+```sh
+pip install pathfabric --find-links https://github.com/MatthewK84/PathFabric/releases/expanded_assets/v0.1.0
+```
+
+```python
+import pathfabric as pf
+
+market = pf.Market(spot=100, rate=0.05, vol=0.2)
+contract = pf.Contract("up_and_out_call", strike=100, maturity=1, barrier=130)
+estimate = pf.price(market, contract, pf.Simulation(paths=65_536, seed=7))
+print(estimate.value, "+/-", estimate.std_error)
+```
+
+[The package page](crates/pathfabric-python/README.md) lists the rest, and [a notebook](notebooks/coverage.ipynb) reproduces the published coverage.
+
+## Use it from Rust
+
+Add it from the repository:
 
 ```toml
 [dependencies]
-pathfabric = { git = "https://github.com/MatthewK84/PathFabric" }
+pathfabric = { git = "https://github.com/MatthewK84/PathFabric", tag = "v0.1.0" }
 ```
 
 ```rust
@@ -286,6 +306,10 @@ The same quadrature gives reference Greeks. Delta and gamma come from one pass, 
 - Steele, Lea and Flood (2014), *Fast splittable pseudorandom number generators*. Source of SplitMix64, which seeds each path.
 
 [docs/research.md](docs/research.md#references) lists the sources for intervals and market risk.
+
+## Cite
+
+[CITATION.cff](CITATION.cff) has the details, and GitHub's "Cite this repository" button formats them. [CHANGELOG.md](CHANGELOG.md) lists each release and its known limitations.
 
 ## License
 
