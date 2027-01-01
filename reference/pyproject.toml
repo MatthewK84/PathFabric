@@ -1,15 +1,25 @@
 [project]
-name = "mc-conformal-baseline"
+name = "mc-conformal-reference"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 
 [tool.ruff]
 line-length = 100
+
 [tool.ruff.lint]
 select = ["ALL"]
-# D203 and D213 conflict with the chosen docstring style; S311 is about
-# cryptography; T201 flags a script's own output.
-ignore = ["D203", "D213", "CPY001", "S311", "T201", "PLR2004", "COM812", "EM102", "TRY003", "INP001"]
+# D203 and D213 conflict with the chosen docstring style. S311 is about
+# cryptography. S603 flags every subprocess call; the commands here are fixed.
+# T201 flags a script's own output.
+ignore = [
+  "COM812", "CPY001", "D203", "D213", "EM102", "INP001", "PLR2004", "S311", "S603", "T201",
+  "TRY003",
+]
 
 [tool.mypy]
 strict = true
+
+# QuantLib ships without type information.
+[[tool.mypy.overrides]]
+module = "QuantLib"
+ignore_missing_imports = true

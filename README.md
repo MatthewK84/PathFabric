@@ -1,19 +1,26 @@
 # Conformal Monte Carlo options
 
-Price path-dependent options by Monte Carlo in Rust, and attach intervals whose coverage is measured, not assumed.
-The same core runs in the browser as WebAssembly.
+[![Checks and deploy](https://github.com/MatthewK84/mc-conformal-options/actions/workflows/pages.yml/badge.svg)](https://github.com/MatthewK84/mc-conformal-options/actions/workflows/pages.yml)
 
-![Demo](docs/demo.png)
+**[Open the live demo](https://matthewk84.github.io/mc-conformal-options/)**. It runs in your browser, with no server.
 
-- **Payoffs:** European call and put, arithmetic and geometric Asian calls, up-and-out call.
-- **Variance reduction:** antithetic pairs and control variates.
-- **Greeks:** delta, gamma and vega, each with a standard error.
-- **Intervals:** split conformal for prices and outcomes, and a recency-weighted version for drifting data.
-- **Reproducible:** one seed gives the same result at any thread count.
+A Monte Carlo price comes with an error bar. At 128 paths, the standard 90% error bar covered the true price about 83% of the time, and 64% for the hardest barrier options.
+This project recalibrates it with conformal prediction, then measures the result on contracts it has never seen.
+
+[![Demo: a price estimate narrowing as paths are added, with conformal and normal intervals](docs/demo.png)](https://matthewk84.github.io/mc-conformal-options/)
+
+## What it found
+
+1. **The obvious approach targets the wrong number.** Calibrating on repeated simulations predicts the next simulation, not the true price. Calibrating across contracts with known prices fixes that.
+2. **Average coverage then lands on target.** Across 80 settings, it ranges from 87.7% to 91.8% against a target of 90%.
+3. **The standard interval is often good enough.** For most payoffs it catches up by about 2,000 paths.
+4. **Averages hide a failure.** Both intervals miss badly when a barrier is far away and the control variate is on. [Issue 2](https://github.com/MatthewK84/mc-conformal-options/issues/2) tracks the fix.
 
 ## Results
 
-Each setting was calibrated on 999 random contracts, then tested on 2,000 contracts it never saw. The target is 90%.
+### Average coverage
+
+Each setting was calibrated on 999 random contracts, then tested on 2,000 new ones. The target is 90%.
 
 | Setting | Paths | Conformal coverage | Normal coverage | Conformal width / normal width |
 |---|---|---|---|---|
@@ -26,22 +33,52 @@ Each setting was calibrated on 999 random contracts, then tested on 2,000 contra
 | All other settings | 2,048 | 90.0% | 89.7% | 0.98 |
 | All other settings | 8,192 | 90.1% | 89.8% | 0.98 |
 
-Two conclusions follow:
-
-1. Conformal intervals hold their target in all 80 settings. The range is 87.7% to 91.8%, within two standard errors of 90%.
-2. The normal interval is adequate for most payoffs by about 2,000 paths. Conformal helps at low path counts, and for barrier options with a control variate.
-
 [docs/coverage.md](docs/coverage.md) lists every setting.
+
+### Where coverage fails
+
+The barrier rows above average over very different contracts. This table splits them by how far the barrier sits from the larger of spot and strike. Distance is measured in standard deviations of the log price at expiry. The test used 6,000 new contracts.
+
+| Barrier distance | Contracts | Conformal, 512 paths | Normal, 512 paths | Conformal, 8,192 paths | Normal, 8,192 paths |
+|---|---|---|---|---|---|
+| Under 1 | 2,463 | 95.8% | 88.7% | 91.8% | 89.7% |
+| 1 to 2 | 2,058 | 91.0% | 82.3% | 90.2% | 88.6% |
+| **Over 2** | **1,479** | **79.9%** | **30.8%** | **87.0%** | **50.0%** |
+
+Far barriers are rarely hit. A run that sees no knock-out probably reports almost no error, so its interval is too narrow. This group also accounts for much of the normal interval's shortfall in the barrier rows above.
 
 ### Speed
 
-Arithmetic Asian call, 20,000 paths of 50 steps, plain Monte Carlo, on a 2.1 GHz Xeon with two cores:
+An arithmetic Asian call with 50 observation dates, on one thread. The last column combines speed with accuracy: it scales each run time to a fixed standard error of 0.001.
 
-| Implementation | Time | Speedup |
-|---|---|---|
-| Pure Python 3.13 | 257.6 ms | 1x |
-| Rust, 1 thread | 12.3 ms | 21x |
-| Rust, 2 threads | 6.1 ms | 42x |
+| Implementation | Control variate | 20,000 paths | Standard error | Time to reach a 0.001 standard error |
+|---|---|---|---|---|
+| Pure Python | No | 275 ms | 0.0576 | 912 s |
+| QuantLib | No | 191 ms | 0.0575 | 631 s |
+| QuantLib | Yes | 192 ms | 0.0025 | 1,199 ms |
+| NumPy, vectorized | No | 15.9 ms | 0.0574 | 52 s |
+| NumPy, vectorized | Yes | 16.6 ms | 0.0016 | 42 ms |
+| **This engine** | No | 12.7 ms | 0.0577 | 42 s |
+| **This engine** | Yes | 12.7 ms | 0.0016 | 31 ms |
+
+- **The control variate matters most.** It cuts the time to a fixed error by more than 1,000 times in this engine.
+- **The lead over NumPy is small, at about 1.3 times.** [Issue 8](https://github.com/MatthewK84/mc-conformal-options/issues/8) covers vectorizing the engine.
+- **QuantLib solves a more general problem.** It supports arbitrary rate and volatility curves, which costs time. Its control variate also uses a fixed coefficient, where the other two fit one.
+
+Measured on an Intel Xeon at 2.10 GHz as the median of 41 runs. Versions: Python 3.13.18, NumPy 2.5.3, QuantLib 1.44.1 and Rust 1.100.1. Reproduce the table with:
+
+```sh
+pip install -r reference/requirements.txt
+python3 reference/benchmark.py
+```
+
+## Features
+
+- **Payoffs:** European call and put, arithmetic and geometric Asian calls, up-and-out call.
+- **Variance reduction:** antithetic pairs and control variates.
+- **Greeks:** delta, gamma and vega, each with a standard error.
+- **Intervals:** split conformal for prices and outcomes, and a recency-weighted version for drifting data.
+- **Reproducible:** one seed gives the same result at any thread count.
 
 ## Use the library
 
@@ -87,7 +124,6 @@ You need Rust 1.97 or later. The demo also needs Node 22, the `wasm32-unknown-un
 ```sh
 cargo test --workspace --release
 cargo bench
-python3 reference/baseline.py
 
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --locked --version 0.2.132
@@ -103,9 +139,9 @@ Rebuild the calibration tables and coverage report after any change to the engin
 cargo run --release --bin calibrate -- web/src/calibration.json docs/coverage.json docs/coverage.md
 ```
 
-## Deploy the demo
+## Deploy your own copy
 
-1. Push the repository to GitHub.
+1. Fork the repository.
 2. Open Settings, then Pages. Set the source to GitHub Actions.
 3. Push to `main`. The Pages workflow runs every check, then deploys.
 
@@ -159,6 +195,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 ## Limitations
 
 - **Coverage is an average.** It holds over contracts drawn from the calibration box, not for each contract.
+- **Far barriers are undercovered.** See [where coverage fails](#where-coverage-fails).
 - **The box is finite.** Strikes run from 80% to 150% of spot, volatility 10% to 50%, rates 0% to 8%, and maturities 0.1 to 2 years. Barriers sit 5% to 80% above the larger of spot and strike.
 - **Nearly worthless contracts are excluded.** The population holds contracts worth at least 0.01% of spot. Including the rest flatters conformal, because the normal interval collapses to zero width on them.
 - **Conformal does not fix a wrong model.** A 90% interval calibrated at 20% volatility covers 73% of outcomes at 30%, and 58% at 40%.
