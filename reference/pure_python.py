@@ -1,34 +1,9 @@
-"""Pure-Python baseline for the Rust benchmark.
-
-Prices the same arithmetic Asian call as the Criterion bench, using only the
-standard library, and prints the price, its standard error and the time taken.
-"""
+"""Monte Carlo with the standard library only."""
 
 import math
 import random
-import sys
-import time
-from dataclasses import dataclass
 
-
-@dataclass(frozen=True)
-class AsianCall:
-    """Market, contract and simulation settings."""
-
-    spot: float
-    strike: float
-    rate: float
-    vol: float
-    maturity: float
-    steps: int
-
-
-@dataclass(frozen=True)
-class Result:
-    """Price estimate with its standard error."""
-
-    price: float
-    std_error: float
+from contract import AsianCall, Result
 
 
 def simulate_average(option: AsianCall, rng: random.Random) -> float:
@@ -59,19 +34,3 @@ def price(option: AsianCall, paths: int, seed: int) -> Result:
     mean: float = total / paths
     variance: float = (squares / paths - mean * mean) * paths / (paths - 1)
     return Result(price=mean, std_error=math.sqrt(variance / paths))
-
-
-def main() -> int:
-    """Run the baseline and report throughput."""
-    option: AsianCall = AsianCall(100.0, 100.0, 0.05, 0.2, 1.0, 50)
-    paths: int = 20_000
-    start: float = time.perf_counter()
-    result: Result = price(option, paths, seed=7)
-    elapsed: float = time.perf_counter() - start
-    print(f"price {result.price:.4f} +/- {result.std_error:.4f}")
-    print(f"{elapsed * 1e3:.1f} ms, {paths * option.steps / elapsed / 1e6:.2f} M steps/s")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
