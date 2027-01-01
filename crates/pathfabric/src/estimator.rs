@@ -6,6 +6,7 @@
 
 use crate::analytic::{arithmetic_average_forward, black_scholes_call, geometric_asian_call};
 use crate::barrier::SteeredBarrier;
+use crate::batch::{BatchStepper, Generators, WIDTH, Walked};
 use crate::error::EngineError;
 use crate::market::{Contract, Market, Payoff, Scheme, SimConfig};
 use crate::numeric::Moments;
@@ -52,7 +53,14 @@ impl Control {
 #[derive(Debug, Clone, Copy)]
 enum Method {
     /// Walk the whole path, then read off the payoff and any control.
-    Walk { stepper: Stepper, contract: Contract, discount: f64, control: Option<Control> },
+    Walk {
+        stepper: Stepper,
+        contract: Contract,
+        discount: f64,
+        control: Option<Control>,
+        /// The same walk in batches, where that applies.
+        batch: Option<BatchStepper>,
+    },
     /// Steer paths toward the barrier and stop at a knock-out.
     Steer(SteeredBarrier),
 }
@@ -64,6 +72,17 @@ pub(crate) struct Estimator {
     /// Part of the price known exactly, to which the average is added.
     known: f64,
     control_mean: Option<f64>,
+}
+
+/// Discounted payoff and control of one path.
+fn pair(
+    contract: &Contract,
+    discount: f64,
+    control: Option<Control>,
+    path: &PathSummary,
+) -> (f64, f64) {
+    let control = control.map_or(0.0, |c| c.value(contract.strike, path));
+    (discount * payoff_value(contract, path), discount * control)
 }
 
 impl Estimator {
@@ -111,26 +130,78 @@ impl Estimator {
         config: &SimConfig,
         control: Option<Control>,
     ) -> Self {
+        let stepper = Stepper::new(market, contract.maturity, config);
+        // A barrier needs the highest price on each path, which batches do not
+        // track.
+        let batched = config.scheme == Scheme::Exact
+            && !matches!(contract.payoff, Payoff::UpAndOutCall { .. });
+        let batch = if batched { BatchStepper::new(&stepper, config.steps) } else { None };
         Self {
             method: Method::Walk {
-                stepper: Stepper::new(market, contract.maturity, config),
+                stepper,
                 contract: *contract,
                 discount: contract.discount(market),
                 control,
+                batch,
             },
             known: 0.0,
             control_mean: control.map(|c| c.mean(market, contract, config.steps)),
         }
     }
 
+    /// The same estimator, walking one path at a time in 64-bit arithmetic.
+    pub(crate) fn unbatched(mut self) -> Self {
+        if let Method::Walk { batch, .. } = &mut self.method {
+            *batch = None;
+        }
+        self
+    }
+
+    /// Whether [`Self::observe_batch`] applies.
+    pub(crate) fn batched(&self) -> bool {
+        matches!(&self.method, Method::Walk { batch: Some(_), .. })
+    }
+
+    /// Observations of a whole batch, as [`Self::observe`] returns them for one
+    /// path. With `antithetic`, each averages a path and its mirror image.
+    pub(crate) fn observe_batch(
+        &self,
+        generators: &mut Generators,
+        antithetic: bool,
+    ) -> [(f64, f64); WIDTH] {
+        let mut out = [(0.0, 0.0); WIDTH];
+        let Method::Walk { stepper, contract, discount, control, batch: Some(batch) } =
+            &self.method
+        else {
+            return out;
+        };
+        let (plain, mirrored) = batch.walk(generators, antithetic);
+        let observe = |walked: &Walked, path: usize| {
+            let price = |relative: f32| stepper.spot * f64::from(relative);
+            let summary = PathSummary {
+                terminal: price(walked.terminal[path]),
+                arithmetic: price(walked.arithmetic[path]),
+                geometric: price(walked.geometric[path]),
+                maximum: f64::NAN,
+            };
+            pair(contract, *discount, *control, &summary)
+        };
+        for (path, slot) in out.iter_mut().enumerate() {
+            *slot = observe(&plain, path);
+            if let Some(mirrored) = &mirrored {
+                let (y, x) = observe(mirrored, path);
+                *slot = (f64::midpoint(slot.0, y), f64::midpoint(slot.1, x));
+            }
+        }
+        out
+    }
+
     /// Discounted `(payoff less the known part, control)` of one path. `sign` is `-1.0` for the
     /// antithetic mirror. The control is zero when none is in use.
     pub(crate) fn observe(&self, normals: &[f64], sign: f64) -> (f64, f64) {
         match &self.method {
-            Method::Walk { stepper, contract, discount, control } => {
-                let path = stepper.summarize(normals, sign);
-                let control = control.map_or(0.0, |c| c.value(contract.strike, &path));
-                (discount * payoff_value(contract, &path), discount * control)
+            Method::Walk { stepper, contract, discount, control, .. } => {
+                pair(contract, *discount, *control, &stepper.summarize(normals, sign))
             }
             Method::Steer(barrier) => barrier.observe(normals, sign),
         }

@@ -1,5 +1,6 @@
 //! Monte Carlo pricing.
 
+use crate::batch::Generators;
 use crate::error::{EngineError, in_range};
 use crate::estimator::{Estimator, PriceMoments};
 use crate::intervals::Sample;
@@ -64,8 +65,17 @@ where
 {
     map_chunks(config.units(), |chunk, units| {
         let mut rng = stream(config.seed, Purpose::Price, chunk);
-        let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
         let mut total = T::default();
+        if estimator.batched() {
+            let mut generators = Generators::new(&mut rng);
+            let rows = estimator.observe_batch(&mut generators, config.variance.antithetic);
+            // The last chunk may need only part of its batch.
+            for (row, _) in rows.into_iter().zip(0..units) {
+                add(&mut total, row);
+            }
+            return total;
+        }
+        let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
         for _ in 0..units {
             fill_normals(&mut rng, &mut normals);
             let (mut y, mut x) = estimator.observe(&normals, 1.0);
@@ -124,6 +134,9 @@ pub fn price(
 
 /// Slope of the payoff on its control variate, fitted from one simulation.
 ///
+/// The hardware's test files hold this slope, so it stays on the 64-bit walk,
+/// where changes to the batches cannot move it.
+///
 /// # Errors
 /// Returns [`EngineError`] for the same inputs as [`price`].
 pub(crate) fn control_slope(
@@ -131,7 +144,7 @@ pub(crate) fn control_slope(
     contract: &Contract,
     config: &SimConfig,
 ) -> Result<f64, EngineError> {
-    let estimator = Estimator::new(market, contract, config)?;
+    let estimator = Estimator::new(market, contract, config)?.unbatched();
     let total = chunk_moments(&estimator, config)
         .into_iter()
         .fold(PriceMoments::default(), PriceMoments::merge);

@@ -36,6 +36,22 @@ test("Wasm matches the native golden values", async () => {
   expect(report.reference).toBeCloseTo(3.8218857565, 8);
 });
 
+test("Wasm matches the native batched values", async () => {
+  initSync({ module: await readFile("src/wasm/pathfabric_wasm_bg.wasm") });
+  const request = new Request();
+  request.family = Family.AsianArithmeticCall;
+  request.control = true;
+  const report = simulate(
+    request,
+    Uint32Array.of(8192),
+    Float64Array.of(1.7),
+    Float64Array.of(2, 2, 2),
+  );
+  // The same constants are pinned in crates/pathfabric/tests/golden.rs.
+  expect(report.series[0]).toBeCloseTo(5.8583119987, 9);
+  expect(report.series[1]).toBeCloseTo(0.0025121751, 9);
+});
+
 test("bad engine inputs throw a readable error", async () => {
   initSync({ module: await readFile("src/wasm/pathfabric_wasm_bg.wasm") });
   const request = new Request();

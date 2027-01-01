@@ -23,6 +23,7 @@
 pub mod analytic;
 pub mod backtest;
 mod barrier;
+mod batch;
 pub mod calibration;
 pub mod conformal;
 mod engine;

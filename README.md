@@ -6,14 +6,14 @@
 
 Exotic option pricing in Rust, built around one question: **how little computing does a trustworthy price need?**
 
-Most speed claims count paths per second. This project counts the time to reach a fixed pricing error, and every payoff has a reference price with no sampling noise. The same pricer now exists in VHDL for an FPGA, where it matches the Rust model bit for bit in simulation. [The roadmap](#roadmap) shows what is built and what is planned.
+Most speed claims count paths per second. This project counts the time to reach a fixed pricing error, and every payoff has a reference price with no sampling noise. The same pricer also runs on an FPGA, written in VHDL, where it matches the Rust model bit for bit. [The roadmap](#roadmap) shows what is built and what is planned.
 
 [![Demo: a price estimate narrowing as paths are added, with Greeks and simulated paths](docs/demo.png)](https://matthewk84.github.io/PathFabric/)
 
 ## What it shows
 
-1. **Better math beats faster code.** For an arithmetic Asian call, a control variate cuts the time to a fixed error by more than 1,000 times. Moving from NumPy to Rust gains about 1.3 times.
-2. **It reaches the same accuracy 38 times sooner than QuantLib.** The same call takes 31 ms on one thread, against 1,199 ms. QuantLib solves a more general problem, which costs it time.
+1. **Better math beats faster code.** For an arithmetic Asian call, a control variate cuts the time to a fixed error by more than 1,000 times. Moving from NumPy to Rust gains about 5 times.
+2. **It reaches the same accuracy about 140 times sooner than QuantLib.** The same call takes 7.7 ms on one thread, against 1,091 ms. QuantLib solves a more general problem, which costs it time.
 3. **Far barriers break plain Monte Carlo.** For the farthest barriers, standard 90% intervals held the true price only 31% of the time at 512 paths. Steering paths toward the barrier raised that to 88%.
 4. **Barrier Greeks can be 3 to 37 times cheaper.** That is the gain at equal run time over this engine's first version.
 5. **A correct price needs few bits.** Keeping 14 fraction bits of each price moves the result by under 0.0001 on a $100 spot. Random draws and log prices need only 8.
@@ -23,20 +23,21 @@ Most speed claims count paths per second. This project counts the time to reach 
 
 ### Speed
 
-An arithmetic Asian call with 50 observation dates, on one thread. The last column combines speed with accuracy: it scales each run time to a fixed standard error of 0.001.
+An arithmetic Asian call with 50 observation dates, on one thread unless stated. The last column combines speed with accuracy: it scales each run time to a fixed standard error of 0.001.
 
 | Implementation | Control variate | 20,000 paths | Standard error | Time to reach a 0.001 standard error |
 |---|---|---|---|---|
-| Pure Python | No | 275 ms | 0.0576 | 912 s |
-| QuantLib | No | 191 ms | 0.0575 | 631 s |
-| QuantLib | Yes | 192 ms | 0.0025 | 1,199 ms |
-| NumPy, vectorized | No | 15.9 ms | 0.0574 | 52 s |
-| NumPy, vectorized | Yes | 16.6 ms | 0.0016 | 42 ms |
-| **This engine** | No | 12.7 ms | 0.0577 | 42 s |
-| **This engine** | Yes | 12.7 ms | 0.0016 | 31 ms |
+| Pure Python | No | 252 ms | 0.0576 | 836 s |
+| QuantLib | No | 189 ms | 0.0575 | 626 s |
+| QuantLib | Yes | 174 ms | 0.0025 | 1,091 ms |
+| NumPy, vectorized | No | 15.8 ms | 0.0574 | 52 s |
+| NumPy, vectorized | Yes | 16.9 ms | 0.0016 | 42 ms |
+| **This engine** | No | 3.0 ms | 0.0573 | 9.9 s |
+| **This engine** | Yes | 3.0 ms | 0.0016 | 7.7 ms |
+| **This engine**, two threads | Yes | 1.5 ms | 0.0016 | 3.9 ms |
 
 - **The control variate matters most.** It cuts the time to a fixed error by more than 1,000 times in this engine.
-- **The lead over NumPy is small, at about 1.3 times.** [Issue 8](https://github.com/MatthewK84/PathFabric/issues/8) covers vectorizing the engine.
+- **Batches closed the gap left by one path at a time.** The first version led NumPy by only 1.3 times. Stepping [64 paths together](#batches) made this engine about 4 times faster.
 - **QuantLib solves a more general problem.** It supports arbitrary rate and volatility curves, which costs time. Its control variate also uses a fixed coefficient, where the other two fit one.
 
 Measured on an Intel Xeon at 2.10 GHz as the median of 41 runs. Versions: Python 3.13.18, NumPy 2.5.3, QuantLib 1.44.1 and Rust 1.100.1. Reproduce the table with:
@@ -74,9 +75,15 @@ These figures use 8,192 paths and a barrier 30% above spot. Across five test con
 
 ![Largest price change from rounding each stage, against the number of bits kept](docs/bits.png)
 
-The FPGA design prices arithmetic Asian calls with the same control variate, in integers only. A fixed-point Rust model sets the width of every number and supplies the tests. The VHDL returns the same integers on all 25 test contracts.
+The FPGA design prices arithmetic Asian calls with the same control variate, in integers only. A fixed-point Rust model sets the width of every number and supplies the tests. The VHDL returns the same integers on all 25 test contracts, in simulation and on a Zybo Z7-20 board.
 
-**This is simulated, not measured.** With eight pipelines at 125 MHz, the benchmark contract should take 2.5 ms, against 31 ms for the Rust engine on one thread. The board has not confirmed the clock speed yet. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
+| Same contract, same 0.001 standard error | Time |
+|---|---|
+| Rust, one thread | 7.7 ms |
+| Rust, two threads | 3.9 ms |
+| **FPGA, eight pipelines at 125 MHz** | **2.5 ms** |
+
+**This is not a clear win for the FPGA.** A CPU with four or more cores would probably be faster. The FPGA time also leaves out loading the contract, which is slow over the board's USB cable. The fairer question is energy per price, and those readings come next. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
 
 ### Can you trust the error bar?
 
@@ -84,10 +91,10 @@ Each estimate comes with a standard error. This table compares 90% intervals bui
 
 | Paths | Standard interval, average | Standard interval, worst group | Conformal, average | Conformal, worst group |
 |---|---|---|---|---|
-| 128 | 83.3% | 62.9% | 89.8% | 87.0% |
-| 512 | 87.6% | 80.0% | 89.8% | 87.0% |
-| 2,048 | 89.4% | 86.1% | 89.9% | 86.9% |
-| 8,192 | 89.6% | 86.4% | 90.1% | 87.1% |
+| 128 | 83.2% | 62.9% | 89.4% | 85.2% |
+| 512 | 87.7% | 79.4% | 90.2% | 86.7% |
+| 2,048 | 89.2% | 86.9% | 90.0% | 87.2% |
+| 8,192 | 89.7% | 86.4% | 90.1% | 87.5% |
 
 Conformal prediction is worth its cost for short runs and barrier Greeks, and adds little elsewhere. [docs/research.md](docs/research.md) has the evidence, including a market risk backtest on euro and oil prices where it barely helped.
 
@@ -97,11 +104,12 @@ Conformal prediction is worth its cost for short runs and barrier Greeks, and ad
 |---|---|
 | Rust engine, variance reduction, Greeks and reference prices | Done |
 | Browser demo and benchmarks against NumPy and QuantLib | Done |
-| [Faster Rust engine](https://github.com/MatthewK84/PathFabric/issues/8), as a fair rival for hardware | Planned |
+| [Faster Rust engine](#batches), as a fair rival for hardware | Done |
 | [Fixed-point Rust model](docs/hardware.md#how-many-bits), showing how many bits a correct price needs | Done |
-| [VHDL pricer](docs/hardware.md) that matches the fixed-point model bit for bit | Done in simulation |
-| [Vivado build](https://github.com/MatthewK84/PathFabric/issues/22) for a Zybo Z7-20 board | Scripts written, not yet run |
-| [Board run](https://github.com/MatthewK84/PathFabric/issues/23), then [time and energy per price](https://github.com/MatthewK84/PathFabric/issues/24) | Planned |
+| [VHDL pricer](docs/hardware.md) that matches the fixed-point model bit for bit | Done |
+| [Vivado build](https://github.com/MatthewK84/PathFabric/issues/22) for a Zybo Z7-20 board | Meets 125 MHz with 0.15 ns to spare |
+| [Board run](https://github.com/MatthewK84/PathFabric/issues/23) | All 25 contracts match; longer tests under way |
+| [Time and energy per price](https://github.com/MatthewK84/PathFabric/issues/24) | Next |
 
 A CPU using all its cores may still win. The results will be published either way.
 
@@ -111,7 +119,7 @@ A CPU using all its cores may still win. The results will be published either wa
 - **Variance reduction:** antithetic pairs, control variates and importance sampling for barriers.
 - **Greeks:** delta, gamma and vega, each with a standard error.
 - **Reference values:** closed forms and deterministic quadrature for every payoff.
-- **Reproducible:** one seed gives the same result at any thread count.
+- **Reproducible:** one seed gives the same result at any thread count, and in the browser.
 - **FPGA design:** VHDL for one product, a bit-exact Rust model and tests that compare them.
 - **Research tools:** conformal, bootstrap and skewness-corrected intervals, and a Value at Risk backtest with ten methods.
 
@@ -194,6 +202,16 @@ cargo run --release --bin compare -- docs/intervals.json docs/intervals.md
 
 The price follows geometric Brownian motion, `dS = r S dt + sigma S dW`. The exact scheme samples its lognormal transition without bias. An Euler scheme is included to show discretization error.
 
+### Batches
+
+European and Asian prices step 64 paths at a time in 32-bit numbers, so the compiler can use vector instructions:
+
+- **Random numbers:** each path has its own xoshiro128++ generator, and Box-Muller turns its output into normal draws.
+- **Log prices:** sums stay in base 2, as in the FPGA. Only basic arithmetic is used, so every machine returns the same digits.
+- **Accuracy:** rounding to 32 bits moves a price by less than 0.00001 in tests against a 64-bit copy.
+
+Barrier options, Greeks and the Euler scheme still run one path at a time in 64-bit numbers.
+
 ### Variance reduction
 
 Antithetic sampling averages each path with its mirror image and treats the pair as one observation. Control variates regress the payoff on a quantity with a known mean:
@@ -239,7 +257,8 @@ The same quadrature gives reference Greeks. Delta and gamma come from one pass, 
 - **Monitoring is discrete.** Asian averages and barriers use path steps only.
 - **The market is simple.** One asset, constant rate and volatility, no dividends.
 - **Error bars have limits too.** [docs/research.md](docs/research.md#limitations) lists where intervals fail.
-- **The hardware is only simulated.** Nothing here has run on an FPGA yet. It prices one product, the arithmetic Asian call.
+- **The hardware is a demonstration.** It prices one product, the arithmetic Asian call, and takes its contracts over a slow debug cable.
+- **Batches cover prices only.** Barrier options and Greeks did not get faster.
 
 ## Design decisions
 
@@ -248,14 +267,17 @@ The same quadrature gives reference Greeks. Delta and gamma come from one pass, 
 | Time to a fixed error, not paths per second | More paths do not help if each one tells you less |
 | Precomputed calibration tables | References for 1,497 contracts are too slow to compute per click |
 | One Web Worker, no Wasm threads | Threads need response headers that GitHub Pages cannot set |
-| uPlot for charts | The whole site is about 143 KB compressed, including the engine and calibration tables |
+| uPlot for charts | The whole site is about 149 KB compressed, including the engine and calibration tables |
 
 ## References
 
+- Blackman and Vigna (2021), [*Scrambled linear pseudorandom number generators*](https://arxiv.org/abs/1805.01407). Source of xoshiro128++.
+- Box and Muller (1958), *A note on the generation of random normal deviates*.
 - Broadie, Glasserman and Kou (1997), *A continuity correction for discrete barrier options*.
 - Carverhill and Clewlow (1990), *Flexible convolution*.
 - Glasserman and Staum (2001), *Conditioning on one-step survival for barrier option simulations*.
 - Glasserman (2003), *Monte Carlo Methods in Financial Engineering*.
+- Steele, Lea and Flood (2014), *Fast splittable pseudorandom number generators*. Source of SplitMix64, which seeds each path.
 
 [docs/research.md](docs/research.md#references) lists the sources for intervals and market risk.
 

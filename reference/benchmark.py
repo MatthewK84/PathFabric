@@ -1,4 +1,6 @@
-"""Compare every implementation on one thread and print a Markdown table.
+"""Compare every implementation and print a Markdown table.
+
+Each runs on one thread. This engine also runs on every thread, in a row of its own.
 
 Run from anywhere: python reference/benchmark.py
 """
@@ -26,6 +28,7 @@ LABELS: dict[str, str] = {
     "quantlib": "QuantLib",
     "numpy": "NumPy, vectorized",
     "rust": "**This engine**",
+    "rust_all": "**This engine**, all threads",
 }
 TARGET_ERROR: float = 0.001
 MAX_DEVIATIONS: float = 4.0
@@ -46,9 +49,9 @@ class Row:
         return self.milliseconds * (self.std_error / TARGET_ERROR) ** 2
 
 
-def run(command: list[str]) -> list[str]:
-    """Run a command on one thread and return its output lines."""
-    environment: dict[str, str] = {**os.environ, **ONE_THREAD}
+def run(command: list[str], limits: dict[str, str] | None = None) -> list[str]:
+    """Run a command, on one thread unless told otherwise, and return its output lines."""
+    environment: dict[str, str] = {**os.environ, **(ONE_THREAD if limits is None else limits)}
     done = subprocess.run(
         command, cwd=HERE.parent, env=environment, check=True, capture_output=True, text=True
     )
@@ -109,10 +112,11 @@ def main() -> int:
     rust += ["pathfabric", "--example", "benchmark", "--", str(repeats)]
     python: list[str] = [sys.executable, str(HERE / "time_python.py"), str(repeats)]
     lines: list[str] = run(python) + [f"rust {line}" for line in run(rust)]
+    lines += [f"rust_all {line}" for line in run(rust, {})]
     print(table([parse(line) for line in lines]))
     compiler: str = run(["rustc", "--version"])[0]
     print(
-        f"\n{processor()}, one thread, median of {repeats} runs. "
+        f"\n{processor()}, {os.cpu_count()} threads, median of {repeats} runs. "
         f"Python {platform.python_version()}, NumPy {version('numpy')}, "
         f"QuantLib {version('QuantLib')}, {compiler}."
     )

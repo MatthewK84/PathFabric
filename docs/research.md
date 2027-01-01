@@ -6,7 +6,7 @@ PathFabric began as a project on conformal prediction. These notes keep that wor
 
 | Problem | Did conformal help? | What mattered more |
 |---|---|---|
-| Unlikely payoffs at 128 paths | Yes. Coverage of 91%, against 76% for the normal interval | |
+| Unlikely payoffs at 128 paths | Yes. Coverage of 90%, against 75% for the normal interval | |
 | Barrier Greeks at 128 paths | Yes. Coverage of 90%, against 64% | |
 | Prices from 512 paths | Barely | A skewness correction, which needs no calibration |
 | Far barriers | It hid the problem | Steering paths toward the barrier |
@@ -28,10 +28,10 @@ Each group was calibrated on 499 random contracts. Each payoff was then tested o
 
 | Paths | Conformal, average | Conformal, worst group | Normal, average | Normal, worst group | Conformal width / normal width |
 |---|---|---|---|---|---|
-| 128 | 89.8% | 87.0% | 83.3% | 62.9% | 1.19 |
-| 512 | 89.8% | 87.0% | 87.6% | 80.0% | 1.02 |
-| 2,048 | 89.9% | 86.9% | 89.4% | 86.1% | 0.98 |
-| 8,192 | 90.1% | 87.1% | 89.6% | 86.4% | 0.98 |
+| 128 | 89.4% | 85.2% | 83.2% | 62.9% | 1.17 |
+| 512 | 90.2% | 86.7% | 87.7% | 79.4% | 1.03 |
+| 2,048 | 90.0% | 87.2% | 89.2% | 86.9% | 0.99 |
+| 8,192 | 90.1% | 87.5% | 89.7% | 86.4% | 0.98 |
 
 Every group is within three standard errors of 90%. Groups describe the event that decides the price:
 
@@ -50,19 +50,19 @@ Coverage for **unlikely payoffs**, the hardest group, against a target of 90%:
 
 | Method | 128 paths | 512 paths | 2,048 paths | Time per interval at 2,048 paths |
 |---|---|---|---|---|
-| Normal | 76.3% | 84.4% | 88.5% | 3 µs |
-| Student t | 76.5% | 84.5% | 88.5% | 3 µs |
-| Skewness-corrected | 81.3% | 87.9% | 90.1% | 5 µs |
-| Bootstrap t | 83.2% | 88.7% | 90.3% | 7,000 µs |
-| **Conformal** | **91.0%** | **90.7%** | **89.9%** | under 1 µs |
+| Normal | 75.3% | 84.1% | 88.5% | under 1 µs |
+| Student t | 75.7% | 84.1% | 88.6% | under 1 µs |
+| Skewness-corrected | 80.3% | 86.9% | 90.1% | 3 µs |
+| Bootstrap t | 81.8% | 87.6% | 90.0% | 5,900 µs |
+| **Conformal** | **89.7%** | **89.4%** | **90.4%** | under 1 µs |
 
-- **Conformal wins at 128 paths.** Nothing else reaches the target for unlikely payoffs. Its intervals are also 1.8 times as wide as the normal ones there.
-- **The skewness correction nearly ties from 512 paths.** It needs no table, so it is the better default when contracts fall outside the calibrated range.
+- **Conformal wins at 128 paths.** Nothing else comes close to the target for unlikely payoffs. Its intervals are also 1.7 times as wide as the normal ones there.
+- **The skewness correction is a close second.** It is 2.5 points behind at 512 paths and level at 2,048. It needs no table, so it is the better default when contracts fall outside the calibrated range.
 - **Everything ties by about 2,000 paths.** The normal interval is then good enough for most uses.
 - **Student t does not help.** The problem is skewness, not an uncertain variance.
 - **The bootstrap is slow for what it adds.** It also gives no finite interval for 5% of unlikely payoffs at 128 paths.
 
-The hardest case for the simpler methods is an arithmetic Asian call with a control variate. At 128 paths, they cover 65% to 70% of unlikely payoffs, and conformal covers 92%. [intervals.md](intervals.md) has the full comparison.
+The hardest case for the simpler methods is an arithmetic Asian call with a control variate. At 128 paths, they cover 61% to 67% of unlikely payoffs, and conformal covers 91%. [intervals.md](intervals.md) has the full comparison.
 
 ### Coverage for Greeks
 
