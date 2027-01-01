@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Price options by Monte Carlo in your browser and compare conformal with standard intervals."
+    />
+    <title>Conformal Monte Carlo options</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Conformal Monte Carlo options</h1>
+      <p id="status" role="status">Loading engine</p>
+      <a href="https://github.com/MatthewK84/mc-conformal-options">Source</a>
+    </header>
+    <main class="shell" aria-busy="true">
+      <form id="controls" class="controls" aria-label="Simulation inputs"></form>
+      <div class="workspace">
+        <div id="problem" class="problem" role="alert" hidden></div>
+        <dl id="metrics" class="metrics"></dl>
+        <div id="charts" class="charts"></div>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

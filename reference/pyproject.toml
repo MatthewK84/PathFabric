@@ -1,0 +1,15 @@
+[project]
+name = "mc-conformal-baseline"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+select = ["ALL"]
+# D203 and D213 conflict with the chosen docstring style; S311 is about
+# cryptography; T201 flags a script's own output.
+ignore = ["D203", "D213", "CPY001", "S311", "T201", "PLR2004", "COM812", "EM102", "TRY003", "INP001"]
+
+[tool.mypy]
+strict = true

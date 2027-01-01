@@ -1,0 +1,19 @@
+[package]
+name = "mc-conformal-wasm"
+description = "Browser bindings for mc-conformal"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mc-conformal = { path = "../mc-conformal", default-features = false }
+wasm-bindgen = "0.2.132"
+
+[lints]
+workspace = true

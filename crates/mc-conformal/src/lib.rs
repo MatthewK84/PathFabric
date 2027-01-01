@@ -1,0 +1,43 @@
+//! Monte Carlo option pricing with variance reduction, Greeks and conformal
+//! intervals.
+//!
+//! ```
+//! use mc_conformal::{Contract, Market, Payoff, Scheme, SimConfig, Variance, price};
+//!
+//! # fn main() -> Result<(), mc_conformal::EngineError> {
+//! let market = Market { spot: 100.0, rate: 0.05, vol: 0.2 };
+//! let contract = Contract { payoff: Payoff::EuropeanCall, strike: 100.0, maturity: 1.0 };
+//! let config = SimConfig {
+//!     paths: 65_536,
+//!     steps: 1,
+//!     seed: 7,
+//!     scheme: Scheme::Exact,
+//!     variance: Variance { antithetic: true, control: true },
+//! };
+//! let estimate = price(&market, &contract, &config)?;
+//! assert!((estimate.price - 10.4506).abs() < 4.0 * estimate.std_error);
+//! # Ok(())
+//! # }
+//! ```
+
+pub mod analytic;
+pub mod calibration;
+pub mod conformal;
+mod engine;
+mod error;
+pub mod experiments;
+mod greeks;
+mod market;
+mod numeric;
+mod parallel;
+mod paths;
+mod reference;
+mod rng;
+
+pub use engine::{
+    Estimate, Interval, Outcomes, expected_shortfall, outcomes, price, price_series, sample_paths,
+};
+pub use error::EngineError;
+pub use greeks::{Greeks, Measured, greeks};
+pub use market::{Contract, MAX_PATHS, MAX_STEPS, Market, Payoff, Scheme, SimConfig, Variance};
+pub use reference::reference_price;
