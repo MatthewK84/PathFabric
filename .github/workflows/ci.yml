@@ -25,6 +25,9 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  python:
+    uses: ./.github/workflows/wheels.yml
+
   hardware:
     runs-on: ubuntu-latest
     timeout-minutes: 20

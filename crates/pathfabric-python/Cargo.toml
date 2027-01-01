@@ -1,0 +1,25 @@
+[package]
+name = "pathfabric-python"
+description = "Python bindings for pathfabric"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_engine"
+crate-type = ["cdylib"]
+# The module needs a running Python, so pytest covers it instead.
+test = false
+doctest = false
+doc = false
+
+[dependencies]
+numpy = "0.30"
+pathfabric = { path = "../pathfabric" }
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+
+[lints]
+workspace = true

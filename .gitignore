@@ -17,3 +17,8 @@ __pycache__/
 /pathfabric-results.zip
 /energy-results
 /energy-results.zip
+/crates/pathfabric-python/dist
+*.so
+*.pyd
+.ipynb_checkpoints
+.pytest_cache/
