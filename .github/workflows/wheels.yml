@@ -59,7 +59,7 @@ jobs:
           name: wheel-${{ runner.os }}
           path: dist
       - name: Install the wheel, and refuse to compile anything
-        run: pip install --only-binary :all: dist/*.whl pytest
+        run: 'pip install --only-binary=:all: dist/*.whl pytest'
       - run: pytest crates/pathfabric-python/tests
 
   quality:
@@ -75,7 +75,7 @@ jobs:
         with:
           name: wheel-Linux
           path: dist
-      - run: pip install --only-binary :all: dist/*.whl -r crates/pathfabric-python/requirements-dev.txt
+      - run: 'pip install --only-binary=:all: dist/*.whl -r crates/pathfabric-python/requirements-dev.txt'
       - run: ruff check . && ruff format --check . && mypy python tests
         working-directory: crates/pathfabric-python
       - name: Compare the type stubs with the real module
