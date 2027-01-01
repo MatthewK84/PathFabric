@@ -7,19 +7,14 @@ Reads docs/coverage.json and writes docs/coverage.png.
 import json
 import sys
 from dataclasses import dataclass
-from pathlib import Path
 
-import matplotlib as mpl
 from matplotlib.axes import Axes
-from matplotlib.figure import Figure
 
-DOCS: Path = Path(__file__).resolve().parent.parent / "docs"
+from chart_style import DOCS, GRID, INK, MUTED, new_figure, style
+
 TARGET: float = 90.0
 METHOD: str = "control"
 PATHS: tuple[int, int] = (128, 2048)
-INK: str = "#1c2127"
-MUTED: str = "#4a5361"
-GRID: str = "#e1e5ea"
 CONFORMAL: str = "#2865bb"
 NORMAL: str = "#c2681f"
 PAYOFFS: dict[str, str] = {
@@ -120,24 +115,14 @@ def draw(axes: Axes, blocks: list[list[Point]], paths: int, *, names: bool) -> N
     axes.set_ylim(-4.4 * (len(blocks) - 1) - 2.8, 1.6)
 
 
-def style(axes: Axes) -> None:
-    """Keep the frame and grid in the background."""
-    axes.grid(visible=True, axis="x", color=GRID, linewidth=0.8)
-    axes.set_axisbelow(True)
-    axes.tick_params(length=0, labelsize=10, colors=MUTED)
-    axes.xaxis.set_major_formatter(lambda value, _: f"{value:.0f}%")
-    for spine in axes.spines.values():
-        spine.set_visible(False)
-
-
 def main() -> int:
     """Draw both panels and save the image."""
-    mpl.rcParams["font.family"] = ["Inter", "DejaVu Sans"]
-    figure: Figure = Figure(figsize=(10, 8.2), dpi=200, facecolor="white")
+    figure = new_figure(8.2)
     panels = figure.subplots(1, 2, sharex=True)
     for index, (axes, paths) in enumerate(zip(panels, PATHS, strict=True)):
         draw(axes, load(paths), paths, names=index == 0)
         style(axes)
+        axes.xaxis.set_major_formatter(lambda value, _: f"{value:.0f}%")
     figure.text(
         0.03,
         0.965,

@@ -34,6 +34,11 @@ pub enum EngineError {
     },
     /// An input sample contained NaN.
     NotANumber(&'static str),
+    /// A line of price history could not be used.
+    BadRow {
+        /// Line number in the file, counting from one.
+        line: usize,
+    },
 }
 
 impl fmt::Display for EngineError {
@@ -53,6 +58,9 @@ impl fmt::Display for EngineError {
                 write!(f, "{scores} scores but {weights} weights")
             }
             Self::NotANumber(what) => write!(f, "{what} contains NaN"),
+            Self::BadRow { line } => {
+                write!(f, "line {line} needs a later date and a positive price, or a blank price")
+            }
         }
     }
 }

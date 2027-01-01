@@ -17,6 +17,7 @@ This project recalibrates it with conformal prediction, then measures the result
 4. **The standard interval is often good enough.** It fails mainly for unlikely payoffs at low path counts, where coverage falls as low as 63%. By about 2,000 paths, it averages 89%.
 5. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
 6. **Barrier Greeks need recalibration most.** At 128 paths, standard 90% intervals hold the true Greek 64% of the time on average. Conformal intervals hold it 90% of the time.
+7. **On real prices, a simple rival beats conformal.** Conformal limits held up better than the usual rolling-window methods in 2008. A normal model with fast-moving volatility still scored best over 19 years of euro and oil prices.
 
 ## Results
 
@@ -104,6 +105,33 @@ Coverage averaged over groups, with the worst group in brackets:
 - **Conformal matters most for barriers.** It still helps there at 2,048 paths. For other payoffs, the normal interval is good enough from 512.
 - **Correct can still mean too wide to use.** With a far barrier, a short run sees almost no variation and reports almost no error. Honest 90% intervals are then up to 671 times as wide as the normal ones at 128 paths. That falls to 4.7 times at 512 and 1.6 times at 2,048. Unlikely Asian payoffs have the same problem, but only at 128 paths.
 
+### Value at Risk on real prices
+
+Everything above uses simulated data. This backtest sets a one-day loss limit for each trading day from 2008 to 2026, for the euro and for Brent crude oil. All settings were fixed before any results were seen.
+
+![Breaches of each loss limit compared with the expected number, by method and period](docs/backtest.png)
+
+Each cell shows breaches over the full period, then the score. Breaches should be close to the expected number. Lower scores are better.
+
+| Method | Euro, 95% | Euro, 99% | Brent, 95% | Brent, 99% |
+|---|---|---|---|---|
+| *Expected breaches* | *243* | *49* | *240* | *48* |
+| Normal | 239, 6.38 | 99, 2.04 | 259, 31.50 | 111, 11.78 |
+| **Normal, fast volatility** | 255, **5.95** | 91, **1.79** | 277, **27.07** | 84, **8.68** |
+| Historical simulation | 262, 6.34 | 60, 1.91 | 281, 30.71 | 86, 11.22 |
+| Recency-weighted conformal | 214, 6.09 | 17, 2.18 | 211, 28.63 | 25, 11.66 |
+| Adaptive conformal | 241, 6.22 | 45, 8.78 | 245, 29.59 | 49, 14.24 |
+
+- **Conformal loses on score.** Fast volatility has the best score in 11 of 12 settings. The exception, Brent in 2008 at 99%, is within chance.
+- **Fast volatility has its own flaw.** At 99%, its limits were breached 75% to 87% more often than they should be.
+- **Adaptive conformal is the only method that passes every test at 99% over the full period.** The price is high. On 6% to 7% of days, it could not name any limit short of the whole position.
+- **Recency weights are too cautious at 99%.** They leave about 113 effective days, so the limit sits near the worst recent loss.
+- **Conformal beat rolling windows in 2008, but not clearly in 2020.** In 2008, the euro breached its 95% limits 21 times with either conformal method, 36 times with the normal model and 41 times with historical simulation. About 13 were expected.
+
+[docs/backtest.md](docs/backtest.md) has Kupiec and Christoffersen tests for every setting, with 2008 and 2020 shown separately.
+
+Sources: European Central Bank (ECB), euro foreign exchange reference rates. U.S. Energy Information Administration, Crude Oil Prices: Brent - Europe [DCOILBRENTEU], retrieved from FRED, Federal Reserve Bank of St. Louis, January 1, 2027, with underlying prices from Refinitiv, an LSEG business. [data/README.md](data/README.md) lists the terms, changes and download steps.
+
 ### Speed
 
 An arithmetic Asian call with 50 observation dates, on one thread. The last column combines speed with accuracy: it scales each run time to a fixed standard error of 0.001.
@@ -135,6 +163,7 @@ python3 reference/benchmark.py
 - **Variance reduction:** antithetic pairs and control variates.
 - **Greeks:** delta, gamma and vega, each with a standard error and a conformal interval.
 - **Intervals:** split conformal for prices, Greeks and outcomes, a recency-weighted version for drifting data, and skewness, Student t and bootstrap corrections that need no calibration.
+- **Value at Risk backtest:** five methods on any CSV of daily prices, with Kupiec and Christoffersen tests.
 - **Reproducible:** one seed gives the same result at any thread count.
 
 ## Use the library
@@ -198,6 +227,8 @@ pip install -r reference/requirements-dev.txt
 python3 reference/plot_coverage.py
 cargo run --release --bin compare -- docs/intervals.json docs/intervals.md
 ```
+
+[data/README.md](data/README.md) explains how to rerun the Value at Risk backtest.
 
 ## Deploy your own copy
 
@@ -268,6 +299,8 @@ Greek intervals repeat these steps for delta, gamma and vega separately.
 
 **Drifting data.** Recency weights discount old scores. After volatility doubles, they restore coverage much faster than equal weights.
 
+**Adaptive level.** Adaptive conformal inference raises its target level after each breach and lowers it slowly otherwise. The long-run breach rate then reaches the target for any data. The limits themselves can become useless, as the backtest shows.
+
 ## Limitations
 
 - **Coverage is an average within each group.** It holds over contracts drawn from the calibration box, not for each contract. Some other splits miss the target, as [shown above](#coverage-by-kind-of-contract).
@@ -276,6 +309,7 @@ Greek intervals repeat these steps for delta, gamma and vega separately.
 - **Nearly worthless contracts are excluded.** The population holds contracts worth at least 0.01% of spot. Including the rest flatters conformal, because the normal interval collapses to zero width on them.
 - **Conformal does not fix a wrong model.** A 90% interval calibrated at 20% volatility covers 73% of outcomes at 30%, and 58% at 40%.
 - **Recency weights carry no exact guarantee.** Their recovery is measured here, not proven.
+- **The backtest covers two markets.** Both are one-day, single-asset positions. Results for single years at 99% rest on two or three expected breaches.
 - **Expected shortfall has no coverage claim.** It is a tail average, and conformal coverage concerns single outcomes.
 - **Short runs say little about far-barrier Greeks.** The intervals have the right coverage but are too wide to use. Plan on 2,048 paths at the 90% level and 4,096 at 99%.
 - **Gamma for Asian options is noisier.** It still uses a likelihood ratio on the first step.
@@ -297,11 +331,15 @@ Greek intervals repeat these steps for delta, gamma and vega separately.
 - Barber, Candes, Ramdas and Tibshirani (2023), *Conformal prediction beyond exchangeability*.
 - Broadie, Glasserman and Kou (1997), *A continuity correction for discrete barrier options*.
 - Carverhill and Clewlow (1990), *Flexible convolution*.
+- Christoffersen (1998), *Evaluating interval forecasts*.
+- Gibbs and Candes (2021), *Adaptive conformal inference under distribution shift*.
 - Glasserman and Staum (2001), *Conditioning on one-step survival for barrier option simulations*.
 - Glasserman (2003), *Monte Carlo Methods in Financial Engineering*.
 - Hall (1992), *On the removal of skewness by transformation*. Source of the skewness correction.
+- J.P. Morgan and Reuters (1996), *RiskMetrics technical document*. Source of the fast volatility model.
+- Kupiec (1995), *Techniques for verifying the accuracy of risk measurement models*.
 - Vovk, Gammerman and Shafer (2005), *Algorithmic Learning in a Random World*. Source of group-conditional conformal prediction.
 
 ## License
 
-MIT or Apache 2.0, at your option. This is research software, not investment advice.
+MIT or Apache 2.0, at your option. The price data keeps its sources' own terms, listed in [data/README.md](data/README.md). This is research software, not investment advice.

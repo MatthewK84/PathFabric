@@ -21,6 +21,7 @@
 //! ```
 
 pub mod analytic;
+pub mod backtest;
 mod barrier;
 pub mod calibration;
 pub mod conformal;
@@ -29,6 +30,7 @@ mod error;
 mod estimator;
 pub mod experiments;
 mod greeks;
+pub mod history;
 pub mod intervals;
 mod jet;
 mod market;
