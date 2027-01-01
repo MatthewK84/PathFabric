@@ -5,22 +5,15 @@
 //! derivative misses the kink at the strike. The barrier payoff jumps, so its
 //! Greeks come from paths that always survive.
 
+use crate::engine::checkpoint_series;
 use crate::error::EngineError;
 use crate::market::{Contract, Market, Payoff, Scheme, SimConfig};
+use crate::measured::Measured;
 use crate::numeric::Moments;
 use crate::parallel::map_chunks;
 use crate::paths::{PathSummary, Stepper};
 use crate::rng::{Purpose, fill_normals, stream};
 use crate::survival::SurvivingPaths;
-
-/// An estimate with its standard error.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Measured {
-    /// Point estimate.
-    pub value: f64,
-    /// Standard error.
-    pub std_error: f64,
-}
 
 /// First-order sensitivities and gamma.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -110,9 +103,11 @@ fn average<const N: usize>(mut a: [f64; N], b: [f64; N]) -> [f64; N] {
 /// Average an estimator of the three Greeks over every unit, and adjust for
 /// its controls, whose means are zero.
 fn simulate<const X: usize>(
+    spot: f64,
     config: &SimConfig,
+    checkpoints: &[u32],
     observe: impl Fn(&[f64], f64) -> ([f64; 3], [f64; X]) + Sync + Send,
-) -> Greeks {
+) -> Result<Vec<Greeks>, EngineError> {
     let chunks = map_chunks(config.units(), |chunk, units| {
         let mut rng = stream(config.seed, Purpose::Greeks, chunk);
         let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
@@ -129,13 +124,25 @@ fn simulate<const X: usize>(
         }
         moments
     });
-    let total = chunks.into_iter().fold(Moments::default(), Moments::merge);
-    let [delta, gamma, vega] =
-        total.controlled([0.0; X]).map(|(value, std_error)| Measured { value, std_error });
-    Greeks { delta, gamma, vega }
+    let finish = |moments: &Moments<3, X>, paths: u32| {
+        let [delta, gamma, vega] = moments.controlled([0.0; X]);
+        Greeks {
+            delta: Measured::new(delta, 1.0, paths),
+            gamma: Measured::new(gamma, spot.recip(), paths),
+            vega: Measured::new(vega, spot, paths),
+        }
+    };
+    if checkpoints.is_empty() {
+        let total = chunks.into_iter().fold(Moments::default(), Moments::merge);
+        return Ok(vec![finish(&total, config.paths)]);
+    }
+    checkpoint_series(chunks, config, checkpoints, finish)
 }
 
 /// Estimate delta, gamma and vega.
+///
+/// The control switch has no effect, because the Greeks always use the
+/// controls that suit the payoff.
 ///
 /// # Errors
 /// Returns [`EngineError`] for invalid inputs, or for the Euler scheme, whose
@@ -145,6 +152,37 @@ pub fn greeks(
     contract: &Contract,
     config: &SimConfig,
 ) -> Result<Greeks, EngineError> {
+    let mut whole_run = run(market, contract, config, &[])?;
+    whole_run.pop().ok_or(EngineError::Unsupported("an empty run"))
+}
+
+/// Estimate the Greeks at a series of growing path counts from one simulation.
+///
+/// Each checkpoint equals what [`greeks`] returns for that path count.
+///
+/// # Errors
+/// Returns [`EngineError`] for the inputs that [`greeks`] rejects, or when a
+/// checkpoint is not a positive multiple of the chunk size at or below
+/// `config.paths`.
+pub fn greeks_series(
+    market: &Market,
+    contract: &Contract,
+    config: &SimConfig,
+    checkpoints: &[u32],
+) -> Result<Vec<Greeks>, EngineError> {
+    if checkpoints.is_empty() {
+        return Ok(Vec::new());
+    }
+    run(market, contract, config, checkpoints)
+}
+
+/// Estimates at each checkpoint, or for the whole run when there are none.
+fn run(
+    market: &Market,
+    contract: &Contract,
+    config: &SimConfig,
+    checkpoints: &[u32],
+) -> Result<Vec<Greeks>, EngineError> {
     contract.validate(market)?;
     config.validate()?;
     if config.scheme == Scheme::Euler {
@@ -152,7 +190,8 @@ pub fn greeks(
     }
     if let Payoff::UpAndOutCall { barrier } = contract.payoff {
         let paths = SurvivingPaths::new(market, contract, barrier, config.steps);
-        return Ok(simulate(config, |normals, sign| paths.observe(normals, sign)));
+        let observe = |normals: &[f64], sign: f64| paths.observe(normals, sign);
+        return simulate(market.spot, config, checkpoints, observe);
     }
     let pathwise = Pathwise {
         stepper: Stepper::new(market, contract.maturity, config),
@@ -161,5 +200,6 @@ pub fn greeks(
         vol: market.vol,
         root_dt: (contract.maturity / f64::from(config.steps)).sqrt(),
     };
-    Ok(simulate(config, |normals, sign| pathwise.observe(normals, sign)))
+    let observe = |normals: &[f64], sign: f64| pathwise.observe(normals, sign);
+    simulate(market.spot, config, checkpoints, observe)
 }

@@ -81,7 +81,11 @@ function toReport(
   started: number,
 ): SimulationReport {
   const greeks = raw.greeks;
-  const measured = (i: number): Measured => ({ value: at(greeks, i), error: at(greeks, i + 1) });
+  const measured = (row: number): Measured => ({
+    value: at(greeks, 4 * row),
+    error: at(greeks, 4 * row + 1),
+    conformal: { low: at(greeks, 4 * row + 2), high: at(greeks, 4 * row + 3) },
+  });
   const band = raw.terminal_interval;
   const risk = raw.risk;
   return {
@@ -89,8 +93,8 @@ function toReport(
     reference: raw.reference,
     series: toSeries(raw, checkpoints),
     delta: measured(0),
-    gamma: measured(2),
-    vega: measured(4),
+    gamma: measured(1),
+    vega: measured(2),
     samplePaths: rows(raw.paths, raw.steps + 1).map((row) => Array.from(row)),
     terminalBand: { low: at(band, 0), high: at(band, 1) },
     terminalHistogram: toHistogram(raw.terminal_histogram),
@@ -112,7 +116,12 @@ function runSimulation(params: Params): FromWorker {
     const group = groupOf(request);
     const checkpoints = checkpointsFor(params, group);
     const paths = Uint32Array.from(checkpoints.paths);
-    const raw = simulate(request, paths, Float64Array.from(checkpoints.quantiles));
+    const raw = simulate(
+      request,
+      paths,
+      Float64Array.from(checkpoints.quantiles),
+      Float64Array.from(checkpoints.greekQuantiles),
+    );
     const report = toReport(raw, group, checkpoints, started);
     raw.free();
     return { kind: "report", params, report };

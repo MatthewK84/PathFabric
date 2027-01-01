@@ -5,6 +5,8 @@ import type { Params } from "./params";
 export interface Checkpoints {
   readonly paths: readonly number[];
   readonly quantiles: readonly number[];
+  /** Quantiles for delta, gamma and vega at the largest path count. */
+  readonly greekQuantiles: readonly number[];
 }
 
 export const LEVELS: readonly number[] = tables.levels;
@@ -31,17 +33,24 @@ function methodOf(params: Params): Method {
   return params.antithetic ? "antithetic" : "plain";
 }
 
+function lookUp(table: readonly (readonly number[])[], count: number, level: number): number {
+  const quantile = table[PATH_COUNTS.indexOf(count)]?.[LEVELS.indexOf(level)];
+  if (quantile === undefined) {
+    throw new Error(`No calibration for ${String(count)} paths at level ${String(level)}`);
+  }
+  return quantile;
+}
+
 /** Look up every calibrated path count up to the one the user picked. */
 export function checkpointsFor(params: Params, group: Group): Checkpoints {
-  const column = LEVELS.indexOf(params.level);
   const table = tables.tables[params.family][methodOf(params)][group];
+  const greeks = tables.greeks[params.family][params.antithetic ? "antithetic" : "plain"];
   const paths = PATH_COUNTS.filter((count) => count <= params.paths);
-  const quantiles = paths.map((count) => {
-    const quantile = table[PATH_COUNTS.indexOf(count)]?.[column];
-    if (quantile === undefined) {
-      throw new Error(`No calibration for ${String(count)} paths at level ${String(params.level)}`);
-    }
-    return quantile;
-  });
-  return { paths, quantiles };
+  return {
+    paths,
+    quantiles: paths.map((count) => lookUp(table, count, params.level)),
+    greekQuantiles: [greeks.delta, greeks.gamma, greeks.vega].map((groups) =>
+      lookUp(groups[group], params.paths, params.level),
+    ),
+  };
 }

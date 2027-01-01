@@ -9,6 +9,7 @@ use rand::{Rng, RngExt};
 
 use crate::engine::{Estimate, price_series, sample};
 use crate::error::EngineError;
+use crate::greeks::{Greeks, greeks_series};
 use crate::intervals::Sample;
 use crate::market::{Contract, Market, Payoff, SimConfig};
 use crate::reference::reference_price;
@@ -226,6 +227,19 @@ impl Draw {
     ) -> Result<Vec<Estimate>, EngineError> {
         let config = SimConfig { seed: self.seed, ..*config };
         price_series(&self.market, &self.contract, &config, checkpoints)
+    }
+
+    /// Estimate the Greeks at each checkpoint, replacing the seed in `config`.
+    ///
+    /// # Errors
+    /// Returns [`EngineError`] when `config` or `checkpoints` are invalid.
+    pub fn greeks(
+        &self,
+        config: &SimConfig,
+        checkpoints: &[u32],
+    ) -> Result<Vec<Greeks>, EngineError> {
+        let config = SimConfig { seed: self.seed, ..*config };
+        greeks_series(&self.market, &self.contract, &config, checkpoints)
     }
 }
 

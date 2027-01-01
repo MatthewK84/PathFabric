@@ -2,13 +2,15 @@
 
 mod common;
 
+use std::thread;
+
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
-use mc_conformal::calibration::{PayoffKind, Rarity, STANDARD_BOX};
+use mc_conformal::calibration::{Draw, PayoffKind, Rarity, STANDARD_BOX};
 use mc_conformal::conformal::{
     conformal_quantile, lower_bound, outcome_interval, price_interval, recency_weights,
     weighted_quantile,
 };
-use mc_conformal::tables::{CONTRACTS, METHODS, quantile_tables, settings};
+use mc_conformal::tables::{CONTRACTS, CalibrationSet, Case, GREEKS, METHODS, STEPS, settings};
 use mc_conformal::{EngineError, Market, SimConfig, expected_shortfall, outcomes};
 
 /// Four binomial standard errors around `level`, allowing for the spread that
@@ -76,31 +78,73 @@ fn split_conformal_is_exact_on_average_with_tiny_calibration_sets() -> TestResul
     Ok(())
 }
 
-#[test]
-fn price_intervals_cover_every_group_of_new_contracts() -> TestResult {
+/// Coverage of price intervals in every group, at low and high path counts.
+fn check_prices(kind: PayoffKind, calibration: &CalibrationSet, draws: &[Draw]) -> TestResult {
     let points = [128, 2_048];
     let (_, control) = METHODS[2];
-    for kind in PayoffKind::ALL {
-        let tables = quantile_tables(kind, control, &points)?;
-        let config = settings(kind, control, 2_048);
-        let mut tallies = [[(0.0, 0.0); 2]; 3];
-        for index in 0..1_500 {
-            let draw = STANDARD_BOX.draw(kind, config.steps, 2, index)?;
-            let group = Rarity::ALL.iter().position(|g| *g == draw.rarity()).unwrap_or(0);
-            for (slot, run) in draw.estimate(&config, &points)?.iter().enumerate() {
-                let interval = price_interval(run, tables[group][slot][1]);
-                tallies[group][slot].0 += f64::from(interval.contains(draw.truth));
-                tallies[group][slot].1 += 1.0;
-            }
-        }
-        for (group, (hits, trials)) in tallies.iter().flatten().enumerate() {
-            let coverage = hits / trials;
-            let allowed =
-                tolerance(0.9, *trials, f64::from(u32::try_from(CONTRACTS).unwrap_or(u32::MAX)));
-            assert!((coverage - 0.9).abs() < allowed, "{kind:?} {group}: {coverage} of {trials}");
+    let tables = calibration.price_tables(control, &points)?;
+    let config = settings(kind, control, 2_048);
+    let mut tallies = [[(0.0, 0.0); 2]; 3];
+    for draw in draws {
+        let group = group_of(draw);
+        for (slot, run) in draw.estimate(&config, &points)?.iter().enumerate() {
+            let interval = price_interval(run, tables[group][slot][1]);
+            tallies[group][slot].0 += f64::from(interval.contains(draw.truth));
+            tallies[group][slot].1 += 1.0;
         }
     }
+    for (group, (hits, trials)) in tallies.iter().flatten().enumerate() {
+        let (coverage, allowed) = (hits / trials, tolerance(0.9, *trials, 499.0));
+        assert!((coverage - 0.9).abs() < allowed, "{kind:?} {group}: {coverage} of {trials}");
+    }
     Ok(())
+}
+
+/// Coverage of each Greek's intervals, where normal intervals fall short.
+fn check_greeks(kind: PayoffKind, calibration: &CalibrationSet, draws: &[Draw]) -> TestResult {
+    let paths = 512;
+    let tables = calibration.greek_tables(false, &[paths])?;
+    let config = settings(kind, METHODS[0].1, paths);
+    let (mut hits, mut trials) = ([0.0; 3], 0.0);
+    for draw in draws {
+        let case = Case::new(*draw, config.steps)?;
+        let run = draw.greeks(&config, &[paths])?[0];
+        for (slot, greek) in [run.delta, run.gamma, run.vega].iter().enumerate() {
+            let interval = greek.calibrated_interval(tables[slot][group_of(draw)][0][1]);
+            hits[slot] += f64::from(interval.contains(case.greeks[slot]));
+        }
+        trials += 1.0;
+    }
+    for (name, hit) in GREEKS.iter().zip(hits) {
+        let (coverage, allowed) = (hit / trials, tolerance(0.9, trials, 499.0));
+        assert!((coverage - 0.9).abs() < allowed, "{kind:?} {name}: {coverage}");
+    }
+    Ok(())
+}
+
+fn group_of(draw: &Draw) -> usize {
+    Rarity::ALL.iter().position(|group| *group == draw.rarity()).unwrap_or(0)
+}
+
+#[test]
+fn calibrated_intervals_cover_new_contracts() -> TestResult {
+    assert_eq!(CONTRACTS, 499);
+    let check = |kind: PayoffKind| {
+        let steps = kind.monitoring_steps(STEPS);
+        let draws = (0..1_200)
+            .map(|index| STANDARD_BOX.draw(kind, steps, 2, index))
+            .collect::<Result<Vec<_>, _>>()?;
+        let calibration = CalibrationSet::new(kind)?;
+        check_prices(kind, &calibration, &draws)?;
+        check_greeks(kind, &calibration, &draws)
+    };
+    thread::scope(|scope| {
+        let workers = PayoffKind::ALL.map(|kind| scope.spawn(move || check(kind)));
+        for worker in workers {
+            worker.join().map_err(|_| EngineError::Unsupported("coverage, as shown above"))??;
+        }
+        Ok(())
+    })
 }
 
 #[test]

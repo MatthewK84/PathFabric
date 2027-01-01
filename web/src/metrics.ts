@@ -13,11 +13,11 @@ function holds(interval: Band, truth: number): string {
   return inside ? "Contains the true price" : "Misses the true price";
 }
 
-function greek(label: string, measured: Measured): Metric {
+function greek(label: string, measured: Measured, level: string): Metric {
   return {
     label,
     value: toPrecision(measured.value, measured.error),
-    note: `± ${toPrecision(measured.error, measured.error)} std error`,
+    note: `${level}: ${band(measured.conformal)}`,
   };
 }
 
@@ -56,9 +56,9 @@ export function metricsOf(params: Params, report: SimulationReport): Metric[] {
       value: toPrecision(gap, scale),
       note: last.error > 0 ? `${(Math.abs(gap) / last.error).toFixed(1)} std errors` : "",
     },
-    greek("Delta", report.delta),
-    greek("Gamma", report.gamma),
-    greek("Vega, per 1.00 of vol", report.vega),
+    greek("Delta", report.delta, level),
+    greek("Gamma", report.gamma, level),
+    greek("Vega, per 1.00 of vol", report.vega, level),
     {
       label: "95% Value at Risk",
       value: report.valueAtRisk.toFixed(2),

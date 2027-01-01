@@ -88,6 +88,17 @@ pub fn lognormal_call(forward: f64, strike: f64, sd: f64) -> f64 {
     forward * norm_cdf(d1) - strike * norm_cdf(d1 - sd)
 }
 
+/// Undiscounted value of a call on lognormal `X`, with its first and second
+/// derivatives in spot, when the mean of `X` is `growth * spot`.
+#[must_use]
+pub(crate) fn lognormal_call_profile(spot: f64, growth: f64, strike: f64, sd: f64) -> [f64; 3] {
+    let forward = growth * spot;
+    let d1 = (forward / strike).ln() / sd + 0.5 * sd;
+    let share = norm_cdf(d1);
+    let value = forward * share - strike * norm_cdf(d1 - sd);
+    [value, growth * share, growth * norm_pdf(d1) / (spot * sd)]
+}
+
 /// Black-Scholes call price.
 #[must_use]
 pub fn black_scholes_call(market: &Market, strike: f64, maturity: f64) -> f64 {
@@ -117,12 +128,19 @@ pub fn black_scholes_call_greeks(market: &Market, strike: f64, maturity: f64) ->
 /// Price of a geometric-average Asian call observed at `steps` equal dates.
 #[must_use]
 pub fn geometric_asian_call(market: &Market, strike: f64, maturity: f64, steps: u32) -> f64 {
+    let (growth, sd) = geometric_average(market, maturity, steps);
+    (-market.rate * maturity).exp() * lognormal_call(growth * market.spot, strike, sd)
+}
+
+/// Mean per unit of spot, and log standard deviation, of the geometric average
+/// of prices at `steps` equal dates.
+#[must_use]
+pub(crate) fn geometric_average(market: &Market, maturity: f64, steps: u32) -> (f64, f64) {
     let m = f64::from(steps);
     let drift = market.rate - 0.5 * market.vol * market.vol;
     let mean = drift * maturity * (m + 1.0) / (2.0 * m);
     let variance = market.vol * market.vol * maturity * (m + 1.0) * (2.0 * m + 1.0) / (6.0 * m * m);
-    let forward = market.spot * (mean + 0.5 * variance).exp();
-    (-market.rate * maturity).exp() * lognormal_call(forward, strike, variance.sqrt())
+    ((mean + 0.5 * variance).exp(), variance.sqrt())
 }
 
 /// Mean of the arithmetic average of prices at `steps` equal dates.

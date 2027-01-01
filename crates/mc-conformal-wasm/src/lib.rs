@@ -3,7 +3,7 @@
 use mc_conformal::calibration::{PayoffKind, Rarity};
 use mc_conformal::conformal::{lower_bound, outcome_interval, price_interval};
 use mc_conformal::experiments::{RegimeShift, misspecification_curve, regime_shift_coverage};
-use mc_conformal::tables::STEPS;
+use mc_conformal::tables::{GREEKS, STEPS};
 use mc_conformal::{
     Contract, EngineError, Estimate, Interval, Market, Scheme, SimConfig, Variance,
     expected_shortfall, greeks, outcomes, price_series, reference_price, sample_paths,
@@ -121,7 +121,8 @@ pub struct Report {
     /// Flat rows of `price, std_error, conformal low, conformal high,
     /// normal low, normal high`, one per checkpoint.
     pub series: Vec<f64>,
-    /// `delta, error, gamma, error, vega, error`.
+    /// Rows of `value, std error, conformal low, conformal high`, for delta,
+    /// gamma and vega.
     pub greeks: Vec<f64>,
     /// Flat sample paths, `steps + 1` prices each.
     pub paths: Vec<f64>,
@@ -189,11 +190,21 @@ fn fill_outcomes(
     Ok(())
 }
 
-fn build(request: &Request, checkpoints: &[u32], quantiles: &[f64]) -> Result<Report, EngineError> {
-    if checkpoints.len() != quantiles.len() {
-        let (scores, weights) = (checkpoints.len(), quantiles.len());
-        return Err(EngineError::LengthMismatch { scores, weights });
+fn same_length(scores: usize, weights: usize) -> Result<(), EngineError> {
+    if scores == weights {
+        return Ok(());
     }
+    Err(EngineError::LengthMismatch { scores, weights })
+}
+
+fn build(
+    request: &Request,
+    checkpoints: &[u32],
+    quantiles: &[f64],
+    greek_quantiles: &[f64],
+) -> Result<Report, EngineError> {
+    same_length(checkpoints.len(), quantiles.len())?;
+    same_length(GREEKS.len(), greek_quantiles.len())?;
     let kind = PayoffKind::from(request.family);
     let (market, contract) = request.terms();
     let config = SimConfig {
@@ -209,7 +220,8 @@ fn build(request: &Request, checkpoints: &[u32], quantiles: &[f64]) -> Result<Re
     {
         series.extend(series_row(estimate, *quantile, request.level)?);
     }
-    let g = greeks(&market, &contract, &config)?;
+    let run = greeks(&market, &contract, &config)?;
+    let measured = [run.delta, run.gamma, run.vega];
     let shown =
         sample_paths(&market, &contract, &SimConfig { steps: STEPS, ..config }, SHOWN_PATHS)?;
     let multiples: Vec<f64> = (0..=15_u32).map(|i| 0.5 + 0.1 * f64::from(i)).collect();
@@ -218,7 +230,14 @@ fn build(request: &Request, checkpoints: &[u32], quantiles: &[f64]) -> Result<Re
     let mut report = Report {
         reference: reference_price(&market, &contract, config.steps)?,
         series,
-        greeks: [g.delta, g.gamma, g.vega].iter().flat_map(|m| [m.value, m.std_error]).collect(),
+        greeks: measured
+            .iter()
+            .zip(greek_quantiles)
+            .flat_map(|(greek, quantile)| {
+                let interval = greek.calibrated_interval(*quantile);
+                [greek.value, greek.std_error, interval.lower, interval.upper]
+            })
+            .collect(),
         paths: shown.into_iter().flatten().collect(),
         steps: STEPS,
         misspecification: curve.iter().flat_map(|p| [p.actual_vol, p.coverage]).collect(),
@@ -230,7 +249,8 @@ fn build(request: &Request, checkpoints: &[u32], quantiles: &[f64]) -> Result<Re
 
 /// Run one request.
 ///
-/// `quantiles` holds the calibrated conformal quantile for each checkpoint.
+/// `quantiles` holds the calibrated conformal quantile for each checkpoint, and
+/// `greek_quantiles` those for delta, gamma and vega at the last one.
 ///
 /// # Errors
 /// Throws a JavaScript `Error` that names the rejected input.
@@ -239,8 +259,9 @@ pub fn simulate(
     request: &Request,
     checkpoints: &[u32],
     quantiles: &[f64],
+    greek_quantiles: &[f64],
 ) -> Result<Report, JsError> {
-    Ok(build(request, checkpoints, quantiles)?)
+    Ok(build(request, checkpoints, quantiles, greek_quantiles)?)
 }
 
 /// Coverage through a volatility jump, as flat rows of `time, equal weights,

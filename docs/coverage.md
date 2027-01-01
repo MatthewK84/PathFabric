@@ -6,6 +6,8 @@ Groups describe the event that decides the price. For up-and-out calls, they fol
 the barrier: under 1, 1 to 2, and over 2 standard deviations. For other payoffs, they follow the
 strike: in the money, up to 1 standard deviation out, and further out.
 
+## Prices
+
 `coverage.json` holds the same results split by price, strike distance, maturity and barrier distance.
 
 | Payoff | Method | Paths | Average | Common | Uncommon | Rare |
@@ -37,11 +39,11 @@ strike: in the money, up to 1 standard deviation out, and further out.
 | european_put | control | 128 | 88.9% / 82.2% | 87.4% / 80.2% | 93.5% / 88.1% | 90.4% / 83.6% |
 | european_put | control | 512 | 90.2% / 86.0% | 90.3% / 84.8% | 89.8% / 89.1% | 91.6% / 89.6% |
 | european_put | control | 2048 | 90.9% / 88.5% | 91.1% / 87.6% | 90.0% / 90.9% | 91.6% / 90.0% |
-| european_put | control | 8192 | 90.8% / 88.2% | 91.0% / 87.3% | 89.9% / 90.2% | 91.2% / 91.2% |
+| european_put | control | 8192 | 90.8% / 88.2% | 91.0% / 87.4% | 89.9% / 90.2% | 91.2% / 91.2% |
 | european_put | both | 128 | 88.8% / 78.8% | 88.6% / 77.9% | 89.2% / 80.6% | 91.6% / 83.2% |
 | european_put | both | 512 | 87.9% / 84.2% | 87.7% / 83.2% | 88.4% / 86.3% | 89.2% / 89.2% |
-| european_put | both | 2048 | 88.9% / 86.7% | 89.3% / 86.1% | 87.6% / 88.5% | 90.0% / 87.6% |
-| european_put | both | 8192 | 90.9% / 88.2% | 91.1% / 87.5% | 90.6% / 90.4% | 89.2% / 90.0% |
+| european_put | both | 2048 | 88.9% / 86.8% | 89.3% / 86.1% | 87.6% / 88.5% | 90.0% / 87.6% |
+| european_put | both | 8192 | 90.9% / 88.2% | 91.1% / 87.4% | 90.6% / 90.4% | 89.2% / 90.0% |
 | asian_arithmetic_call | plain | 128 | 89.7% / 83.5% | 87.1% / 88.9% | 89.9% / 87.6% | 91.6% / 76.3% |
 | asian_arithmetic_call | plain | 512 | 89.3% / 88.4% | 89.1% / 89.9% | 89.5% / 90.7% | 89.4% / 85.6% |
 | asian_arithmetic_call | plain | 2048 | 91.0% / 89.5% | 91.0% / 90.3% | 90.4% / 90.2% | 91.3% / 88.2% |
@@ -90,3 +92,130 @@ strike: in the money, up to 1 standard deviation out, and further out.
 | up_and_out_call | both | 512 | 90.2% / 88.8% | 90.3% / 89.0% | 90.7% / 89.3% | 89.3% / 87.7% |
 | up_and_out_call | both | 2048 | 89.7% / 89.4% | 91.5% / 90.2% | 87.4% / 89.9% | 89.7% / 87.5% |
 | up_and_out_call | both | 8192 | 90.1% / 89.6% | 89.4% / 89.6% | 90.5% / 90.6% | 90.8% / 88.3% |
+
+## Greeks
+
+Tested on 3,000 contracts per payoff. The control setting does not affect the Greeks.
+
+| Payoff | Greek | Method | Paths | Average | Common | Uncommon | Rare |
+|---|---|---|---|---|---|---|---|
+| european_call | delta | plain | 128 | 89.2% / 87.0% | 92.2% / 89.1% | 86.7% / 87.3% | 90.9% / 83.9% |
+| european_call | delta | plain | 512 | 91.8% / 90.3% | 89.3% / 89.2% | 92.9% / 91.3% | 92.2% / 89.3% |
+| european_call | delta | plain | 2048 | 90.5% / 89.7% | 89.8% / 89.7% | 90.3% / 89.2% | 91.8% / 90.9% |
+| european_call | delta | plain | 8192 | 90.3% / 90.0% | 92.4% / 91.4% | 90.8% / 89.3% | 86.7% / 89.7% |
+| european_call | delta | antithetic | 128 | 90.5% / 87.7% | 92.2% / 86.8% | 88.9% / 89.1% | 91.9% / 85.6% |
+| european_call | delta | antithetic | 512 | 89.5% / 90.5% | 89.9% / 90.4% | 88.2% / 90.6% | 91.6% / 90.5% |
+| european_call | delta | antithetic | 2048 | 89.8% / 89.2% | 89.8% / 90.7% | 89.6% / 88.1% | 90.2% / 89.9% |
+| european_call | delta | antithetic | 8192 | 91.5% / 90.2% | 92.1% / 91.5% | 91.9% / 89.5% | 90.0% / 90.3% |
+| european_call | gamma | plain | 128 | 90.5% / 85.7% | 91.4% / 88.0% | 89.4% / 85.3% | 92.1% / 83.6% |
+| european_call | gamma | plain | 512 | 92.2% / 88.8% | 93.0% / 90.4% | 92.7% / 88.1% | 90.2% / 88.3% |
+| european_call | gamma | plain | 2048 | 90.2% / 89.6% | 90.1% / 89.8% | 88.6% / 88.5% | 93.7% / 91.6% |
+| european_call | gamma | plain | 8192 | 90.7% / 90.6% | 90.4% / 92.4% | 92.5% / 90.3% | 87.0% / 89.0% |
+| european_call | gamma | antithetic | 128 | 89.6% / 86.4% | 91.2% / 88.0% | 87.4% / 86.6% | 92.5% / 84.0% |
+| european_call | gamma | antithetic | 512 | 90.4% / 90.1% | 91.5% / 90.4% | 89.4% / 90.0% | 91.2% / 89.7% |
+| european_call | gamma | antithetic | 2048 | 91.4% / 90.1% | 92.5% / 90.9% | 91.4% / 90.0% | 90.2% / 89.3% |
+| european_call | gamma | antithetic | 8192 | 90.4% / 89.9% | 88.2% / 90.3% | 91.8% / 89.6% | 90.0% / 90.0% |
+| european_call | vega | plain | 128 | 90.5% / 85.7% | 91.4% / 88.0% | 89.4% / 85.3% | 92.1% / 83.6% |
+| european_call | vega | plain | 512 | 92.2% / 88.8% | 93.0% / 90.4% | 92.7% / 88.1% | 90.2% / 88.3% |
+| european_call | vega | plain | 2048 | 90.2% / 89.6% | 90.1% / 89.8% | 88.6% / 88.5% | 93.7% / 91.6% |
+| european_call | vega | plain | 8192 | 90.7% / 90.6% | 90.4% / 92.4% | 92.5% / 90.3% | 87.0% / 89.0% |
+| european_call | vega | antithetic | 128 | 89.6% / 86.4% | 91.2% / 88.0% | 87.4% / 86.6% | 92.5% / 84.0% |
+| european_call | vega | antithetic | 512 | 90.4% / 90.1% | 91.5% / 90.4% | 89.4% / 90.0% | 91.1% / 89.7% |
+| european_call | vega | antithetic | 2048 | 91.4% / 90.1% | 92.5% / 90.9% | 91.4% / 90.0% | 90.2% / 89.3% |
+| european_call | vega | antithetic | 8192 | 90.4% / 89.9% | 88.2% / 90.3% | 91.8% / 89.6% | 90.0% / 90.0% |
+| european_put | delta | plain | 128 | 88.4% / 87.2% | 86.4% / 85.9% | 94.3% / 91.7% | 92.5% / 85.7% |
+| european_put | delta | plain | 512 | 89.8% / 89.2% | 90.0% / 89.2% | 89.4% / 89.3% | 89.5% / 88.7% |
+| european_put | delta | plain | 2048 | 90.5% / 89.0% | 90.1% / 88.8% | 91.2% / 88.8% | 94.0% / 92.5% |
+| european_put | delta | plain | 8192 | 89.1% / 89.9% | 87.6% / 89.2% | 92.1% / 91.1% | 97.7% / 97.0% |
+| european_put | delta | antithetic | 128 | 89.2% / 87.9% | 88.2% / 87.6% | 91.8% / 88.7% | 92.5% / 89.5% |
+| european_put | delta | antithetic | 512 | 89.7% / 89.2% | 89.3% / 88.9% | 90.5% / 89.7% | 92.5% / 91.7% |
+| european_put | delta | antithetic | 2048 | 89.3% / 89.5% | 88.7% / 88.8% | 91.1% / 91.4% | 90.2% / 91.7% |
+| european_put | delta | antithetic | 8192 | 89.6% / 89.6% | 89.5% / 89.3% | 89.7% / 90.0% | 91.0% / 93.2% |
+| european_put | gamma | plain | 128 | 88.6% / 88.3% | 87.5% / 87.7% | 91.4% / 90.9% | 91.7% / 86.5% |
+| european_put | gamma | plain | 512 | 89.9% / 89.0% | 89.3% / 89.1% | 92.0% / 88.7% | 89.5% / 89.5% |
+| european_put | gamma | plain | 2048 | 88.9% / 89.7% | 87.8% / 89.2% | 92.1% / 91.2% | 91.0% / 91.0% |
+| european_put | gamma | plain | 8192 | 89.9% / 90.0% | 89.1% / 88.9% | 91.1% / 92.3% | 97.0% / 96.2% |
+| european_put | gamma | antithetic | 128 | 88.9% / 89.0% | 87.9% / 88.9% | 91.4% / 88.8% | 93.2% / 91.7% |
+| european_put | gamma | antithetic | 512 | 90.0% / 90.2% | 90.1% / 90.8% | 89.4% / 88.7% | 91.0% / 89.5% |
+| european_put | gamma | antithetic | 2048 | 89.1% / 89.8% | 89.5% / 90.0% | 88.0% / 89.7% | 87.2% / 88.0% |
+| european_put | gamma | antithetic | 8192 | 88.5% / 90.5% | 88.3% / 90.6% | 88.5% / 89.9% | 91.7% / 91.7% |
+| european_put | vega | plain | 128 | 88.7% / 88.3% | 87.6% / 87.7% | 91.7% / 90.9% | 91.7% / 86.5% |
+| european_put | vega | plain | 512 | 89.9% / 89.0% | 89.3% / 89.1% | 92.0% / 88.7% | 89.5% / 89.5% |
+| european_put | vega | plain | 2048 | 88.9% / 89.7% | 87.8% / 89.2% | 92.1% / 91.2% | 91.0% / 91.0% |
+| european_put | vega | plain | 8192 | 89.9% / 90.0% | 89.0% / 88.9% | 91.2% / 92.3% | 97.0% / 96.2% |
+| european_put | vega | antithetic | 128 | 89.0% / 89.0% | 88.1% / 88.9% | 91.4% / 88.8% | 93.2% / 91.7% |
+| european_put | vega | antithetic | 512 | 90.1% / 90.2% | 90.2% / 90.8% | 89.4% / 88.7% | 91.0% / 89.5% |
+| european_put | vega | antithetic | 2048 | 89.1% / 89.8% | 89.6% / 90.0% | 88.0% / 89.7% | 87.2% / 88.0% |
+| european_put | vega | antithetic | 8192 | 88.6% / 90.5% | 88.4% / 90.6% | 88.5% / 89.9% | 91.7% / 91.7% |
+| asian_arithmetic_call | delta | plain | 128 | 89.5% / 86.4% | 88.3% / 87.5% | 87.8% / 88.5% | 91.7% / 83.8% |
+| asian_arithmetic_call | delta | plain | 512 | 90.5% / 88.7% | 91.9% / 89.3% | 89.9% / 89.4% | 89.7% / 87.8% |
+| asian_arithmetic_call | delta | plain | 2048 | 89.8% / 89.8% | 93.3% / 89.5% | 88.9% / 90.4% | 87.7% / 89.6% |
+| asian_arithmetic_call | delta | plain | 8192 | 88.6% / 89.6% | 88.8% / 89.3% | 89.2% / 90.4% | 88.0% / 89.1% |
+| asian_arithmetic_call | delta | antithetic | 128 | 92.3% / 86.1% | 92.5% / 86.0% | 92.4% / 89.2% | 92.1% / 83.7% |
+| asian_arithmetic_call | delta | antithetic | 512 | 89.4% / 88.0% | 89.4% / 87.6% | 89.4% / 89.4% | 89.5% / 87.1% |
+| asian_arithmetic_call | delta | antithetic | 2048 | 90.5% / 89.0% | 91.1% / 90.1% | 91.5% / 88.9% | 89.3% / 88.1% |
+| asian_arithmetic_call | delta | antithetic | 8192 | 90.7% / 89.4% | 93.2% / 90.0% | 89.3% / 87.5% | 89.7% / 90.4% |
+| asian_arithmetic_call | gamma | plain | 128 | 90.9% / 84.8% | 90.1% / 89.5% | 89.2% / 88.8% | 92.7% / 78.1% |
+| asian_arithmetic_call | gamma | plain | 512 | 89.8% / 88.1% | 90.4% / 89.7% | 89.3% / 89.2% | 89.6% / 86.1% |
+| asian_arithmetic_call | gamma | plain | 2048 | 90.9% / 89.3% | 91.4% / 90.0% | 89.9% / 89.7% | 91.2% / 88.5% |
+| asian_arithmetic_call | gamma | plain | 8192 | 90.4% / 90.8% | 92.4% / 91.7% | 89.1% / 89.9% | 89.9% / 90.7% |
+| asian_arithmetic_call | gamma | antithetic | 128 | 90.8% / 85.2% | 91.3% / 88.5% | 88.3% / 90.1% | 92.2% / 79.0% |
+| asian_arithmetic_call | gamma | antithetic | 512 | 91.5% / 90.0% | 92.8% / 91.2% | 88.4% / 90.7% | 92.8% / 88.6% |
+| asian_arithmetic_call | gamma | antithetic | 2048 | 90.2% / 89.1% | 91.7% / 89.9% | 88.4% / 88.4% | 90.3% / 88.9% |
+| asian_arithmetic_call | gamma | antithetic | 8192 | 91.0% / 90.8% | 94.1% / 91.5% | 88.1% / 90.2% | 90.8% / 90.6% |
+| asian_arithmetic_call | vega | plain | 128 | 90.8% / 86.7% | 91.1% / 90.1% | 89.9% / 87.4% | 91.3% / 83.5% |
+| asian_arithmetic_call | vega | plain | 512 | 90.2% / 88.2% | 92.1% / 89.2% | 90.2% / 88.2% | 88.8% / 87.4% |
+| asian_arithmetic_call | vega | plain | 2048 | 91.3% / 90.4% | 93.4% / 90.9% | 90.4% / 89.6% | 90.3% / 90.7% |
+| asian_arithmetic_call | vega | plain | 8192 | 89.5% / 89.7% | 90.3% / 89.0% | 91.1% / 91.5% | 87.7% / 88.9% |
+| asian_arithmetic_call | vega | antithetic | 128 | 91.6% / 86.1% | 91.2% / 87.1% | 91.7% / 89.4% | 91.9% / 82.9% |
+| asian_arithmetic_call | vega | antithetic | 512 | 88.7% / 87.9% | 90.3% / 88.1% | 88.5% / 88.4% | 87.5% / 87.3% |
+| asian_arithmetic_call | vega | antithetic | 2048 | 89.5% / 89.2% | 89.2% / 89.0% | 89.6% / 89.3% | 89.7% / 89.1% |
+| asian_arithmetic_call | vega | antithetic | 8192 | 90.2% / 90.8% | 92.2% / 91.0% | 89.2% / 90.8% | 89.5% / 90.6% |
+| asian_geometric_call | delta | plain | 128 | 89.1% / 85.7% | 86.9% / 86.8% | 88.0% / 88.1% | 91.7% / 83.0% |
+| asian_geometric_call | delta | plain | 512 | 91.1% / 89.2% | 91.3% / 89.0% | 90.7% / 90.0% | 91.2% / 88.7% |
+| asian_geometric_call | delta | plain | 2048 | 91.1% / 90.4% | 93.2% / 90.1% | 90.2% / 91.1% | 90.0% / 90.0% |
+| asian_geometric_call | delta | plain | 8192 | 89.9% / 89.6% | 90.4% / 89.9% | 90.2% / 90.4% | 89.2% / 88.7% |
+| asian_geometric_call | delta | antithetic | 128 | 92.2% / 86.4% | 92.0% / 86.5% | 92.5% / 90.3% | 92.0% / 83.3% |
+| asian_geometric_call | delta | antithetic | 512 | 89.5% / 88.3% | 89.6% / 88.0% | 88.5% / 89.4% | 90.1% / 87.7% |
+| asian_geometric_call | delta | antithetic | 2048 | 90.1% / 89.2% | 89.7% / 88.6% | 90.2% / 89.5% | 90.4% / 89.4% |
+| asian_geometric_call | delta | antithetic | 8192 | 91.0% / 89.2% | 91.7% / 89.4% | 88.7% / 87.4% | 92.2% / 90.5% |
+| asian_geometric_call | gamma | plain | 128 | 90.8% / 84.5% | 89.7% / 88.1% | 89.9% / 89.4% | 92.4% / 77.7% |
+| asian_geometric_call | gamma | plain | 512 | 91.0% / 88.1% | 92.4% / 90.1% | 90.4% / 89.0% | 90.3% / 85.8% |
+| asian_geometric_call | gamma | plain | 2048 | 91.1% / 89.3% | 91.6% / 88.9% | 91.1% / 89.7% | 90.7% / 89.3% |
+| asian_geometric_call | gamma | plain | 8192 | 91.1% / 90.7% | 92.7% / 91.9% | 90.0% / 90.3% | 90.8% / 90.0% |
+| asian_geometric_call | gamma | antithetic | 128 | 90.9% / 84.9% | 90.7% / 88.7% | 89.5% / 90.0% | 92.1% / 78.0% |
+| asian_geometric_call | gamma | antithetic | 512 | 91.8% / 90.3% | 92.7% / 90.8% | 89.5% / 91.4% | 92.8% / 88.9% |
+| asian_geometric_call | gamma | antithetic | 2048 | 90.9% / 90.2% | 91.3% / 90.4% | 89.7% / 89.3% | 91.5% / 90.6% |
+| asian_geometric_call | gamma | antithetic | 8192 | 90.1% / 90.5% | 92.5% / 91.2% | 89.3% / 90.5% | 88.8% / 89.9% |
+| asian_geometric_call | vega | plain | 128 | 90.8% / 86.9% | 91.8% / 90.7% | 89.4% / 87.2% | 91.1% / 83.6% |
+| asian_geometric_call | vega | plain | 512 | 90.8% / 88.4% | 92.0% / 89.5% | 90.0% / 88.2% | 90.4% / 87.6% |
+| asian_geometric_call | vega | plain | 2048 | 91.4% / 90.3% | 93.4% / 90.4% | 90.5% / 90.0% | 90.4% / 90.4% |
+| asian_geometric_call | vega | plain | 8192 | 89.7% / 89.7% | 91.1% / 89.7% | 90.0% / 91.2% | 88.4% / 88.7% |
+| asian_geometric_call | vega | antithetic | 128 | 91.7% / 85.9% | 91.5% / 86.4% | 91.4% / 89.5% | 92.1% / 82.7% |
+| asian_geometric_call | vega | antithetic | 512 | 89.2% / 88.2% | 90.1% / 87.8% | 88.9% / 88.9% | 88.7% / 88.1% |
+| asian_geometric_call | vega | antithetic | 2048 | 90.1% / 89.6% | 90.2% / 89.8% | 89.7% / 90.0% | 90.2% / 89.2% |
+| asian_geometric_call | vega | antithetic | 8192 | 91.1% / 90.9% | 92.4% / 91.1% | 90.4% / 90.6% | 90.6% / 91.1% |
+| up_and_out_call | delta | plain | 128 | 89.3% / 67.1% | 89.5% / 68.2% | 89.3% / 71.3% | 88.8% / 58.7% |
+| up_and_out_call | delta | plain | 512 | 90.5% / 80.3% | 90.6% / 82.5% | 90.2% / 83.7% | 90.5% / 71.0% |
+| up_and_out_call | delta | plain | 2048 | 89.5% / 88.1% | 89.8% / 89.2% | 88.7% / 88.4% | 90.1% / 85.7% |
+| up_and_out_call | delta | plain | 8192 | 90.1% / 89.4% | 89.8% / 90.2% | 88.3% / 88.3% | 93.3% / 89.4% |
+| up_and_out_call | delta | antithetic | 128 | 89.0% / 64.5% | 87.8% / 65.9% | 91.0% / 72.6% | 88.0% / 49.4% |
+| up_and_out_call | delta | antithetic | 512 | 90.2% / 79.1% | 89.9% / 81.7% | 90.7% / 83.5% | 89.9% / 67.6% |
+| up_and_out_call | delta | antithetic | 2048 | 91.1% / 87.4% | 92.4% / 89.4% | 89.0% / 88.8% | 92.1% / 81.6% |
+| up_and_out_call | delta | antithetic | 8192 | 89.8% / 89.0% | 89.7% / 90.8% | 88.9% / 87.6% | 91.3% / 87.6% |
+| up_and_out_call | gamma | plain | 128 | 90.2% / 67.4% | 90.8% / 70.2% | 88.9% / 72.5% | 91.3% / 54.5% |
+| up_and_out_call | gamma | plain | 512 | 90.1% / 80.4% | 91.4% / 84.1% | 88.3% / 84.7% | 90.2% / 67.1% |
+| up_and_out_call | gamma | plain | 2048 | 90.6% / 87.6% | 90.9% / 88.2% | 89.6% / 88.9% | 91.4% / 84.4% |
+| up_and_out_call | gamma | plain | 8192 | 90.1% / 88.7% | 90.4% / 89.5% | 88.6% / 88.5% | 91.8% / 87.6% |
+| up_and_out_call | gamma | antithetic | 128 | 90.2% / 66.1% | 89.0% / 71.1% | 91.6% / 73.7% | 90.2% / 45.2% |
+| up_and_out_call | gamma | antithetic | 512 | 89.7% / 79.8% | 88.1% / 84.1% | 91.8% / 84.7% | 89.5% / 64.3% |
+| up_and_out_call | gamma | antithetic | 2048 | 89.1% / 85.8% | 88.4% / 88.0% | 89.1% / 87.6% | 90.7% / 78.9% |
+| up_and_out_call | gamma | antithetic | 8192 | 90.0% / 89.0% | 90.6% / 91.0% | 88.7% / 88.6% | 90.8% / 86.2% |
+| up_and_out_call | vega | plain | 128 | 90.0% / 63.8% | 90.0% / 62.8% | 90.4% / 71.8% | 89.2% / 53.5% |
+| up_and_out_call | vega | plain | 512 | 90.1% / 78.4% | 92.3% / 80.7% | 87.2% / 83.4% | 90.2% / 66.6% |
+| up_and_out_call | vega | plain | 2048 | 90.1% / 87.2% | 89.9% / 88.1% | 89.1% / 88.5% | 92.0% / 83.4% |
+| up_and_out_call | vega | plain | 8192 | 89.8% / 88.9% | 90.2% / 89.6% | 88.1% / 89.4% | 91.7% / 87.0% |
+| up_and_out_call | vega | antithetic | 128 | 90.1% / 64.3% | 89.7% / 66.6% | 91.6% / 73.8% | 88.6% / 45.3% |
+| up_and_out_call | vega | antithetic | 512 | 90.3% / 78.7% | 89.1% / 81.5% | 91.8% / 85.3% | 90.2% / 63.6% |
+| up_and_out_call | vega | antithetic | 2048 | 88.9% / 85.1% | 88.4% / 87.3% | 88.1% / 86.7% | 90.8% / 78.9% |
+| up_and_out_call | vega | antithetic | 8192 | 91.7% / 88.5% | 91.6% / 89.1% | 91.8% / 89.2% | 91.8% / 86.3% |

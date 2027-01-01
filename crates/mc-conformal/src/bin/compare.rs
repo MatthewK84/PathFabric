@@ -10,7 +10,7 @@ use std::{env, fs, thread};
 use mc_conformal::calibration::{Draw, PayoffKind, Rarity, STANDARD_BOX};
 use mc_conformal::conformal::price_interval;
 use mc_conformal::intervals::RunMethod;
-use mc_conformal::tables::{LEVELS, METHODS, STEPS, quantile_tables, settings};
+use mc_conformal::tables::{CalibrationSet, LEVELS, METHODS, STEPS, settings};
 use mc_conformal::{EngineError, Interval};
 
 const SEED: u64 = 3_003;
@@ -91,9 +91,10 @@ fn process(kind: PayoffKind) -> Result<Vec<Cell>, EngineError> {
     let draws: Vec<Draw> = (0..CONTRACTS)
         .map(|index| STANDARD_BOX.draw(kind, steps, SEED, index))
         .collect::<Result<_, _>>()?;
+    let calibration = CalibrationSet::new(kind)?;
     let mut cells = Vec::new();
     for (name, variance) in METHODS {
-        let tables = quantile_tables(kind, variance, &PATHS)?;
+        let tables = calibration.price_tables(variance, &PATHS)?;
         for (group, rows) in Rarity::ALL.into_iter().zip(tables) {
             for (paths, row) in PATHS.into_iter().zip(rows) {
                 let tallies = NAMES.map(|_| Tally::default());

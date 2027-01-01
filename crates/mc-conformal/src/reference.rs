@@ -3,9 +3,7 @@
 //! These prices carry no sampling noise. Conformal calibration scores the
 //! Monte Carlo engine against them.
 
-use crate::analytic::{
-    black_scholes_call, black_scholes_put, geometric_asian_call, lognormal_call, norm_cdf, norm_pdf,
-};
+use crate::analytic::{geometric_average, lognormal_call_profile, norm_cdf, norm_pdf};
 use crate::error::EngineError;
 use crate::market::{Contract, Market, Payoff};
 use crate::numeric::count;
@@ -18,6 +16,8 @@ const BARRIER_RESOLUTION: f64 = 8.0;
 const ASIAN_RESOLUTION: f64 = 3.0;
 /// Densities below this carry no weight at double precision.
 const NEGLIGIBLE: f64 = 1e-22;
+/// Relative volatility bump for reference vega.
+const VOL_BUMP: f64 = 1e-3;
 
 /// One-step log-return distribution.
 #[derive(Debug, Clone, Copy)]
@@ -82,18 +82,56 @@ pub fn reference_price(
     contract: &Contract,
     steps: u32,
 ) -> Result<f64, EngineError> {
+    spot_profile(market, contract, steps).map(|[price, _, _]| price)
+}
+
+/// Reference delta, gamma and vega, in that order.
+///
+/// Delta and gamma come from the same pass as the price. Vega is a central
+/// difference, which is accurate because the price carries no noise.
+///
+/// # Errors
+/// Returns [`EngineError`] for the inputs that [`reference_price`] rejects.
+pub fn reference_greeks(
+    market: &Market,
+    contract: &Contract,
+    steps: u32,
+) -> Result<[f64; 3], EngineError> {
+    let [_, delta, gamma] = spot_profile(market, contract, steps)?;
+    let bump = VOL_BUMP * market.vol;
+    let at = |vol: f64| reference_price(&Market { vol, ..*market }, contract, steps);
+    Ok([delta, gamma, (at(market.vol + bump)? - at(market.vol - bump)?) / (2.0 * bump)])
+}
+
+/// Price with its first and second derivatives in spot.
+fn spot_profile(market: &Market, contract: &Contract, steps: u32) -> Result<[f64; 3], EngineError> {
     contract.validate(market)?;
     if steps == 0 {
         return Err(EngineError::Unsupported("zero monitoring dates"));
     }
-    let (strike, maturity) = (contract.strike, contract.maturity);
-    Ok(match contract.payoff {
-        Payoff::EuropeanCall => black_scholes_call(market, strike, maturity),
-        Payoff::EuropeanPut => black_scholes_put(market, strike, maturity),
-        Payoff::AsianGeometricCall => geometric_asian_call(market, strike, maturity, steps),
+    let discount = contract.discount(market);
+    let european = || {
+        let growth = (market.rate * contract.maturity).exp();
+        let sd = market.vol * contract.maturity.sqrt();
+        lognormal_call_profile(market.spot, growth, contract.strike, sd)
+    };
+    let undiscounted = match contract.payoff {
+        Payoff::EuropeanCall => european(),
+        Payoff::EuropeanPut => {
+            // Put-call parity.
+            let [value, slope, curvature] = european();
+            let growth = (market.rate * contract.maturity).exp();
+            [value - growth * market.spot + contract.strike, slope - growth, curvature]
+        }
+        Payoff::AsianGeometricCall => {
+            let (growth, sd) = geometric_average(market, contract.maturity, steps);
+            lognormal_call_profile(market.spot, growth, contract.strike, sd)
+        }
+        Payoff::AsianArithmeticCall if steps == 1 => european(),
         Payoff::AsianArithmeticCall => arithmetic_asian_call(market, contract, steps),
         Payoff::UpAndOutCall { barrier } => up_and_out_call(market, contract, barrier, steps),
-    })
+    };
+    Ok(undiscounted.map(|v| discount * v))
 }
 
 /// Undiscounted value one step before expiry, given log price `x`.
@@ -120,13 +158,14 @@ fn roll_back(values: &[f64], grid: Grid, step: Step, kernel: &[f64], reach: usiz
         .collect()
 }
 
-/// Backward induction over monitoring dates in log price.
-fn up_and_out_call(market: &Market, contract: &Contract, barrier: f64, steps: u32) -> f64 {
+/// Backward induction over monitoring dates in log price. Returns the
+/// undiscounted value and its derivatives in spot.
+fn up_and_out_call(market: &Market, contract: &Contract, barrier: f64, steps: u32) -> [f64; 3] {
     let step = Step::new(market, contract.maturity, steps);
     let start = market.spot.ln();
-    let discount = contract.discount(market);
     if steps == 1 {
-        return discount * last_step_value(start, contract.strike, barrier, step);
+        let value = |x: f64| last_step_value(x, contract.strike, barrier, step);
+        return in_spot(market.spot, central_differences(value, start, step.sd));
     }
     let spread = TAIL * step.sd * f64::from(steps).sqrt();
     let drift = (step.mean * f64::from(steps)).abs();
@@ -143,12 +182,30 @@ fn up_and_out_call(market: &Market, contract: &Contract, barrier: f64, steps: u3
     for _ in 2..steps {
         values = roll_back(&values, grid, step, &kernel, reach);
     }
-    let total: f64 = values
-        .iter()
-        .enumerate()
-        .map(|(j, v)| v * grid.simpson(j) * norm_pdf((grid.at(j) - start - step.mean) / step.sd))
-        .sum();
-    discount * total / step.sd
+    // Only the first step depends on spot, through the normal density.
+    let mut total = [0.0; 3];
+    for (j, value) in values.iter().enumerate() {
+        let z = (grid.at(j) - start - step.mean) / step.sd;
+        let mass = value * grid.simpson(j) * norm_pdf(z) / step.sd;
+        total[0] += mass;
+        total[1] += mass * z / step.sd;
+        total[2] += mass * (z * z - 1.0) / (step.sd * step.sd);
+    }
+    in_spot(market.spot, total)
+}
+
+/// Turn derivatives in log spot into derivatives in spot.
+fn in_spot(spot: f64, [value, slope, curvature]: [f64; 3]) -> [f64; 3] {
+    [value, slope / spot, (curvature - slope) / (spot * spot)]
+}
+
+/// Value and fourth-order central differences of a smooth function.
+fn central_differences(f: impl Fn(f64) -> f64, x: f64, scale: f64) -> [f64; 3] {
+    let h = 0.01 * scale;
+    let [far_down, down, mid, up, far_up] = [-2.0, -1.0, 0.0, 1.0, 2.0].map(|k| f(x + k * h));
+    let slope = (8.0 * (up - down) - (far_up - far_down)) / (12.0 * h);
+    let curvature = (16.0 * (up + down) - (far_up + far_down) - 30.0 * mid) / (12.0 * h * h);
+    [mid, slope, curvature]
 }
 
 /// Density of `R * (1 + exp(Y))` in logs, given the density of `Y`.
@@ -176,11 +233,9 @@ fn push_density(density: &[f64], grid: Grid, step: Step) -> Vec<f64> {
 /// Carverhill-Clewlow recursion, run as a loop.
 ///
 /// The price sum factors as `S0 * R1 * (1 + R2 * (1 + ...))`, so the log of
-/// each nested term follows a one-dimensional convolution.
-fn arithmetic_asian_call(market: &Market, contract: &Contract, steps: u32) -> f64 {
-    if steps == 1 {
-        return black_scholes_call(market, contract.strike, contract.maturity);
-    }
+/// each nested term follows a one-dimensional convolution. Returns the
+/// undiscounted value and its derivatives in spot.
+fn arithmetic_asian_call(market: &Market, contract: &Contract, steps: u32) -> [f64; 3] {
     let step = Step::new(market, contract.maturity, steps);
     let m = f64::from(steps);
     let drift = (step.mean * m).abs();
@@ -193,13 +248,14 @@ fn arithmetic_asian_call(market: &Market, contract: &Contract, steps: u32) -> f6
         density = push_density(&density, grid, step);
     }
     let growth = (step.mean + 0.5 * step.sd * step.sd).exp();
-    let value: f64 = density
-        .iter()
-        .enumerate()
-        .map(|(j, mass)| {
-            let forward = market.spot / m * (1.0 + grid.at(j).exp()) * growth;
-            mass * lognormal_call(forward, contract.strike, step.sd)
-        })
-        .sum();
-    contract.discount(market) * value * grid.width
+    // The density does not depend on spot, so the last step carries it all.
+    let mut total = [0.0; 3];
+    for (j, mass) in density.iter().enumerate() {
+        let share = (1.0 + grid.at(j).exp()) * growth / m;
+        let profile = lognormal_call_profile(market.spot, share, contract.strike, step.sd);
+        for (sum, term) in total.iter_mut().zip(profile) {
+            *sum += mass * term * grid.width;
+        }
+    }
+    total
 }

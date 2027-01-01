@@ -16,6 +16,7 @@ This project recalibrates it with conformal prediction, then measures the result
 3. **Simpler fixes work once runs are larger.** A skewness correction nearly matches conformal from 512 paths, with no calibration.
 4. **The standard interval is often good enough.** It fails mainly for unlikely payoffs at low path counts, where coverage falls as low as 63%. By about 2,000 paths, it averages 89%.
 5. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
+6. **Barrier Greeks need recalibration most.** At 128 paths, standard 90% intervals hold the true Greek 64% of the time on average. Conformal intervals hold it 90% of the time.
 
 ## Results
 
@@ -87,6 +88,22 @@ Greeks for barrier options used to be lost in noise. At the demo's settings, the
 
 These figures use 8,192 paths and a barrier 30% above spot. Across five test contracts, gains at equal run time ranged from 3x to 37x. The smallest was for delta when the barrier is very close. [How it works](#greeks) explains the method.
 
+### Coverage for Greeks
+
+Each Greek has its own tables, calibrated the same way as prices and tested on 3,000 new contracts per payoff. All 360 groups are within three standard errors of 90%.
+
+Coverage averaged over groups, with the worst group in brackets:
+
+| Paths | Barrier Greeks, conformal | Barrier Greeks, normal | Other Greeks, conformal | Other Greeks, normal |
+|---|---|---|---|---|
+| 128 | 89.8% (87.8%) | 63.7% (45.2%) | 90.7% (86.4%) | 86.9% (77.7%) |
+| 512 | 90.1% (87.3%) | 77.8% (63.6%) | 90.5% (87.5%) | 89.1% (85.8%) |
+| 2,048 | 90.0% (88.1%) | 86.2% (78.9%) | 90.5% (87.2%) | 89.8% (88.0%) |
+| 8,192 | 90.4% (88.1%) | 88.7% (86.2%) | 90.5% (86.7%) | 90.5% (87.4%) |
+
+- **Conformal matters most for barriers.** It still helps there at 2,048 paths. For other payoffs, the normal interval is good enough from 512.
+- **Correct can still mean too wide to use.** With a far barrier, a short run sees almost no variation and reports almost no error. Honest 90% intervals are then up to 671 times as wide as the normal ones at 128 paths. That falls to 4.7 times at 512 and 1.6 times at 2,048. Unlikely Asian payoffs have the same problem, but only at 128 paths.
+
 ### Speed
 
 An arithmetic Asian call with 50 observation dates, on one thread. The last column combines speed with accuracy: it scales each run time to a fixed standard error of 0.001.
@@ -116,8 +133,8 @@ python3 reference/benchmark.py
 
 - **Payoffs:** European call and put, arithmetic and geometric Asian calls, up-and-out call.
 - **Variance reduction:** antithetic pairs and control variates.
-- **Greeks:** delta, gamma and vega, each with a standard error.
-- **Intervals:** split conformal for prices and outcomes, a recency-weighted version for drifting data, and skewness, Student t and bootstrap corrections that need no calibration.
+- **Greeks:** delta, gamma and vega, each with a standard error and a conformal interval.
+- **Intervals:** split conformal for prices, Greeks and outcomes, a recency-weighted version for drifting data, and skewness, Student t and bootstrap corrections that need no calibration.
 - **Reproducible:** one seed gives the same result at any thread count.
 
 ## Use the library
@@ -233,6 +250,8 @@ Calibration needs true prices. European and geometric Asian options have closed 
 - **Arithmetic Asian:** the Carverhill-Clewlow convolution.
 - **Up-and-out:** backward induction over monitoring dates. An independent quadrature agrees to 1.5e-6.
 
+The same quadrature gives reference Greeks. Delta and gamma come from one pass, and vega from a small change in volatility. For European calls, delta and gamma match Black-Scholes to within 1e-5, and vega to within 1e-5 of its size.
+
 ### Conformal intervals
 
 Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`-th smallest score as the threshold. Coverage holds at any sample size if old and new scores are exchangeable.
@@ -242,6 +261,8 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 1. Draw random contracts, compute each true price and sort them into three groups.
 2. Score each one: `|estimate - truth| / (standard error + floor)`.
 3. Use the score quantile of the contract's own group in place of the normal quantile.
+
+Greek intervals repeat these steps for delta, gamma and vega separately.
 
 **Outcome intervals.** For terminal prices, payoffs and Value at Risk, the simulated outcomes are the calibration set.
 
@@ -256,7 +277,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 - **Conformal does not fix a wrong model.** A 90% interval calibrated at 20% volatility covers 73% of outcomes at 30%, and 58% at 40%.
 - **Recency weights carry no exact guarantee.** Their recovery is measured here, not proven.
 - **Expected shortfall has no coverage claim.** It is a tail average, and conformal coverage concerns single outcomes.
-- **Error bars on barrier Greeks need about 2,000 paths.** Below that they are too narrow. At 128 paths, a 90% interval holds the true value only 45% to 72% of the time. [Issue 9](https://github.com/MatthewK84/mc-conformal-options/issues/9) covers calibrating them.
+- **Short runs say little about far-barrier Greeks.** The intervals have the right coverage but are too wide to use. Plan on 2,048 paths at the 90% level and 4,096 at 99%.
 - **Gamma for Asian options is noisier.** It still uses a likelihood ratio on the first step.
 - **Monitoring is discrete.** Asian averages and barriers use path steps only.
 - **The market is simple.** One asset, constant rate and volatility, no dividends.
@@ -269,7 +290,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 | One Web Worker, no Wasm threads | Threads need response headers that GitHub Pages cannot set |
 | Plain sampling for outcome intervals | Antithetic pairs are dependent, which breaks exchangeability |
 | No Sobol sequences | Their points are not exchangeable either |
-| uPlot for charts | The whole site is about 100 KB compressed, plus a 13 KB worker script |
+| uPlot for charts | The whole site is about 143 KB compressed, including the engine and calibration tables |
 
 ## References
 

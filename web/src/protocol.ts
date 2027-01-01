@@ -16,10 +16,11 @@ export interface SeriesPoint {
   readonly normal: Band;
 }
 
-/** An estimate with its standard error. */
+/** An estimate with its standard error and conformal interval. */
 export interface Measured {
   readonly value: number;
   readonly error: number;
+  readonly conformal: Band;
 }
 
 /** Equal-width bins. `shares` are fractions of all outcomes. */

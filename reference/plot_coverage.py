@@ -56,7 +56,8 @@ def load(paths: int) -> list[list[Point]]:
     found = {
         (row["payoff"], row["part"]): row
         for row in rows
-        if row["method"] == METHOD and row["paths"] == paths and row["feature"] == "group"
+        if (row["quantity"], row["feature"]) == ("price", "group")
+        and (row["method"], row["paths"]) == (METHOD, paths)
     }
     blocks: list[list[Point]] = []
     for payoff in PAYOFFS:

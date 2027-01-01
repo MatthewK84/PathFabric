@@ -24,7 +24,12 @@ test("Wasm matches the native golden values", async () => {
   const request = new Request();
   request.family = Family.UpAndOutCall;
   request.control = true;
-  const report = simulate(request, Uint32Array.of(8192), Float64Array.of(1.7));
+  const report = simulate(
+    request,
+    Uint32Array.of(8192),
+    Float64Array.of(1.7),
+    Float64Array.of(2, 2, 2),
+  );
   // The same constants are pinned in crates/mc-conformal/tests/golden.rs.
   expect(report.series[0]).toBeCloseTo(3.78684153, 9);
   expect(report.series[1]).toBeCloseTo(0.0593021531, 9);
@@ -35,7 +40,9 @@ test("bad engine inputs throw a readable error", async () => {
   initSync({ module: await readFile("src/wasm/mc_conformal_wasm_bg.wasm") });
   const request = new Request();
   request.vol = Number.NaN;
-  expect(() => simulate(request, Uint32Array.of(128), Float64Array.of(1))).toThrow(/vol is NaN/);
+  expect(() =>
+    simulate(request, Uint32Array.of(128), Float64Array.of(1), Float64Array.of(1, 1, 1)),
+  ).toThrow(/vol is NaN/);
 });
 
 test("every payoff and method renders without errors", async ({ page }) => {
@@ -102,6 +109,20 @@ test("the page names the contracts used for calibration", async ({ page }) => {
   await page.getByLabel("Payoff", { exact: true }).selectOption("european_put");
   await slide(page, "Strike, % of spot", 130);
   await expect(caption).toContainText("in the money");
+});
+
+test("each Greek shows a calibrated interval around its value", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  for (const name of ["Delta", "Gamma", "Vega, per 1.00 of vol"]) {
+    const cell = page.locator(".metrics > div").filter({ hasText: name });
+    const value = Number(await cell.locator(".value").innerText());
+    const note = await cell.locator(".note").innerText();
+    const ends = /^90%: (-?[\d.]+) to (-?[\d.]+)$/.exec(note);
+    expect(ends, note).not.toBeNull();
+    expect(Number(ends?.[1])).toBeLessThan(value);
+    expect(Number(ends?.[2])).toBeGreaterThan(value);
+  }
 });
 
 test("nearly worthless contracts drop the coverage claim", async ({ page }) => {

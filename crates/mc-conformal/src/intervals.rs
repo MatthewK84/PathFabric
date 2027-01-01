@@ -6,8 +6,8 @@
 use rand::RngExt;
 
 use crate::analytic::norm_quantile;
-use crate::engine::Interval;
 use crate::error::{EngineError, in_range};
+use crate::measured::Interval;
 use crate::numeric::count;
 use crate::rng::{Purpose, stream};
 

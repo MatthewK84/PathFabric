@@ -4,8 +4,9 @@
 //! are exchangeable. Coverage then holds at any sample size, on average over
 //! the draw of both. It does not survive a change of distribution.
 
-use crate::engine::{Estimate, Interval};
+use crate::engine::Estimate;
 use crate::error::{EngineError, in_range};
+use crate::measured::Interval;
 use crate::numeric::{ceil_rank, count};
 
 fn check_level(level: f64) -> Result<(), EngineError> {
@@ -86,8 +87,8 @@ pub fn recency_weights(length: usize, half_life: f64) -> Result<Vec<f64>, Engine
 /// reduce coverage because prices are never negative.
 #[must_use]
 pub fn price_interval(estimate: &Estimate, quantile: f64) -> Interval {
-    let half = quantile * estimate.score_scale;
-    Interval { lower: (estimate.price - half).max(0.0), upper: estimate.price + half }
+    let interval = estimate.measured().calibrated_interval(quantile);
+    Interval { lower: interval.lower.max(0.0), ..interval }
 }
 
 /// Two-sided prediction interval for one new outcome, with equal tails.

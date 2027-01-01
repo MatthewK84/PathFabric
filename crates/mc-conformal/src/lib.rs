@@ -32,6 +32,7 @@ mod greeks;
 pub mod intervals;
 mod jet;
 mod market;
+mod measured;
 mod numeric;
 mod parallel;
 mod paths;
@@ -41,10 +42,10 @@ mod survival;
 pub mod tables;
 
 pub use engine::{
-    Estimate, Interval, Outcomes, expected_shortfall, outcomes, price, price_series, sample,
-    sample_paths,
+    Estimate, Outcomes, expected_shortfall, outcomes, price, price_series, sample, sample_paths,
 };
 pub use error::EngineError;
-pub use greeks::{Greeks, Measured, greeks};
+pub use greeks::{Greeks, greeks, greeks_series};
 pub use market::{Contract, MAX_PATHS, MAX_STEPS, Market, Payoff, Scheme, SimConfig, Variance};
-pub use reference::reference_price;
+pub use measured::{Interval, Measured};
+pub use reference::{reference_greeks, reference_price};

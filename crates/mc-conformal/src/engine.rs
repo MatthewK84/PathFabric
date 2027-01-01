@@ -1,40 +1,14 @@
 //! Monte Carlo pricing.
 
-use crate::analytic::norm_quantile;
 use crate::error::{EngineError, in_range};
 use crate::estimator::{Estimator, PriceMoments};
 use crate::intervals::Sample;
 use crate::market::{Contract, Market, SimConfig};
-use crate::numeric::count;
+use crate::measured::{Interval, Measured};
+use crate::numeric::{Moments, count};
 use crate::parallel::{CHUNK_UNITS, map_chunks};
 use crate::paths::{Stepper, payoff_value};
 use crate::rng::{Purpose, fill_normals, stream};
-
-/// Score floor at one path, as a fraction of spot.
-const FLOOR_AT_ONE_PATH: f64 = 1e-3;
-
-/// Closed interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Interval {
-    /// Lower end.
-    pub lower: f64,
-    /// Upper end.
-    pub upper: f64,
-}
-
-impl Interval {
-    /// Whether `value` lies inside.
-    #[must_use]
-    pub fn contains(&self, value: f64) -> bool {
-        self.lower <= value && value <= self.upper
-    }
-
-    /// Distance between the ends.
-    #[must_use]
-    pub fn width(&self) -> f64 {
-        self.upper - self.lower
-    }
-}
 
 /// Monte Carlo price with its sampling error.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,10 +25,17 @@ pub struct Estimate {
 }
 
 impl Estimate {
+    /// The price as a general measurement.
+    #[must_use]
+    pub fn measured(&self) -> Measured {
+        let Self { price, std_error, score_scale, .. } = *self;
+        Measured { value: price, std_error, score_scale }
+    }
+
     /// Conformal score against a known price.
     #[must_use]
     pub fn score(&self, truth: f64) -> f64 {
-        (self.price - truth).abs() / self.score_scale
+        self.measured().score(truth)
     }
 
     /// Classical interval from the normal approximation.
@@ -62,9 +43,7 @@ impl Estimate {
     /// # Errors
     /// Returns [`EngineError::OutOfRange`] when `level` is not in `(0, 1)`.
     pub fn normal_interval(&self, level: f64) -> Result<Interval, EngineError> {
-        in_range("level", level, 1e-6, 1.0 - 1e-6, "inside (0, 1)")?;
-        let half = norm_quantile(0.5 + 0.5 * level)? * self.std_error;
-        Ok(Interval { lower: self.price - half, upper: self.price + half })
+        self.measured().normal_interval(level)
     }
 }
 
@@ -157,6 +136,19 @@ pub fn price_series(
     checkpoints: &[u32],
 ) -> Result<Vec<Estimate>, EngineError> {
     let estimator = Estimator::new(market, contract, config)?;
+    let chunks = chunk_moments(&estimator, config);
+    checkpoint_series(chunks, config, checkpoints, |moments, paths| {
+        summarize(market, &estimator, moments, paths)
+    })
+}
+
+/// Merge chunks in order, and summarize the running total at each checkpoint.
+pub(crate) fn checkpoint_series<const Y: usize, const X: usize, T>(
+    chunks: Vec<Moments<Y, X>>,
+    config: &SimConfig,
+    checkpoints: &[u32],
+    summarize: impl Fn(&Moments<Y, X>, u32) -> T,
+) -> Result<Vec<T>, EngineError> {
     let chunk_paths = CHUNK_UNITS * if config.variance.antithetic { 2 } else { 1 };
     let bad = |&&p: &&u32| p == 0 || p > config.paths || !p.is_multiple_of(chunk_paths);
     if let Some(&point) = checkpoints.iter().find(bad) {
@@ -166,14 +158,14 @@ pub fn price_series(
             expected: "a multiple of 64 units, at most `paths`",
         });
     }
-    let mut running = PriceMoments::default();
+    let mut running = Moments::default();
     let mut done = 0;
     let mut series = Vec::with_capacity(checkpoints.len());
-    for moments in chunk_moments(&estimator, config) {
+    for moments in chunks {
         running = running.merge(moments);
         done += chunk_paths;
         if checkpoints.contains(&done) {
-            series.push(summarize(market, &estimator, &running, done));
+            series.push(summarize(&running, done));
         }
     }
     Ok(series)
@@ -185,9 +177,9 @@ fn summarize(
     moments: &PriceMoments,
     paths: u32,
 ) -> Estimate {
-    let (price, std_error) = estimator.summarize(moments);
-    let floor = FLOOR_AT_ONE_PATH * market.spot / f64::from(paths).sqrt();
-    Estimate { price, std_error, paths, score_scale: std_error + floor }
+    let price = Measured::new(estimator.summarize(moments), market.spot, paths);
+    let Measured { value, std_error, score_scale } = price;
+    Estimate { price: value, std_error, paths, score_scale }
 }
 
 /// Draw independent outcomes for prediction intervals and risk measures.

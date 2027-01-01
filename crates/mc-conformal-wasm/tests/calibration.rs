@@ -1,14 +1,17 @@
 //! The committed calibration tables must match the current engine.
 //!
 //! Recomputing every row takes minutes, so this checks the cheapest rows of
-//! every payoff, method and group. All rows share the same scoring code.
+//! every payoff, method, group and Greek. All rows share the same scoring code.
 
 use std::error::Error;
 use std::fs;
 use std::thread;
 
+use mc_conformal::EngineError;
 use mc_conformal::calibration::{MIN_PRICE_SHARE, PayoffKind, Rarity, STANDARD_BOX};
-use mc_conformal::tables::{CONTRACTS, LEVELS, METHODS, PATHS, STEPS, quantile_tables};
+use mc_conformal::tables::{
+    CONTRACTS, CalibrationSet, GREEKS, Groups, LEVELS, METHODS, PATHS, STEPS,
+};
 use serde_json::{Value, json};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -63,7 +66,7 @@ fn settings_match_the_engine() -> TestResult {
     Ok(())
 }
 
-/// Compare recomputed rows with the stored table for one payoff and method.
+/// Compare recomputed rows with one stored table.
 fn compare(stored: &Value, label: &str, want: &[Vec<f64>]) -> TestResult {
     let rows = stored.as_array().map_or(0, Vec::len);
     assert_eq!(rows, PATHS.len(), "{label} has the wrong number of rows.\n{REMEDY}");
@@ -80,22 +83,34 @@ fn compare(stored: &Value, label: &str, want: &[Vec<f64>]) -> TestResult {
     Ok(())
 }
 
+/// Recomputed tables for one payoff, each with its place in the file.
+fn recompute(kind: PayoffKind) -> Result<Vec<(String, Groups)>, EngineError> {
+    let (paths, _) = PATHS.split_at(CHECKED_ROWS);
+    let calibration = CalibrationSet::new(kind)?;
+    let mut tables = Vec::new();
+    for (method, variance) in METHODS {
+        let place = format!("/tables/{}/{method}", kind.id());
+        tables.push((place, calibration.price_tables(variance, paths)?));
+    }
+    for (method, antithetic) in [("plain", false), ("antithetic", true)] {
+        for (greek, groups) in GREEKS.iter().zip(calibration.greek_tables(antithetic, paths)?) {
+            tables.push((format!("/greeks/{}/{method}/{greek}", kind.id()), groups));
+        }
+    }
+    Ok(tables)
+}
+
 #[test]
 fn quantiles_match_the_engine() -> TestResult {
-    let tables = load()?;
-    let (paths, _) = PATHS.split_at(CHECKED_ROWS);
-    let jobs = PayoffKind::ALL.iter().flat_map(|kind| METHODS.map(|method| (*kind, method)));
+    let file = load()?;
     thread::scope(|scope| {
-        let workers: Vec<_> = jobs
-            .map(|(kind, (name, variance))| {
-                (kind.id(), name, scope.spawn(move || quantile_tables(kind, variance, paths)))
-            })
-            .collect();
-        for (kind, name, worker) in workers {
-            let want = worker.join().map_err(|_| format!("{kind} {name} panicked"))??;
-            for (group, rows) in Rarity::ALL.iter().zip(&want) {
-                let (stored, id) = (&tables["tables"][kind][name], group.id());
-                compare(&stored[id], &format!("{kind} {name} {id}"), rows)?;
+        let workers = PayoffKind::ALL.map(|kind| scope.spawn(move || recompute(kind)));
+        for worker in workers {
+            for (place, groups) in worker.join().map_err(|_| "a worker thread panicked")?? {
+                for (group, rows) in Rarity::ALL.iter().zip(&groups) {
+                    let place = format!("{place}/{}", group.id());
+                    compare(file.pointer(&place).unwrap_or(&Value::Null), &place, rows)?;
+                }
             }
         }
         Ok(())

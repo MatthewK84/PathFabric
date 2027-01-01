@@ -6,7 +6,7 @@ use common::{MARKET, PAYOFFS, TestResult, config, contract};
 use mc_conformal::analytic::black_scholes_call_greeks;
 use mc_conformal::{
     Contract, EngineError, Greeks, Market, Measured, Payoff, Scheme, SimConfig, greeks,
-    reference_price,
+    greeks_series, reference_greeks, reference_price,
 };
 
 fn assert_close(label: &str, got: Measured, want: f64, slack: f64) {
@@ -109,5 +109,52 @@ fn barrier_greek_errors_are_honest() -> TestResult {
         }
     }
     assert!(hits.iter().all(|h| *h > 0.83 && *h < 0.96), "{hits:?}");
+    Ok(())
+}
+
+#[test]
+fn reference_greeks_match_closed_forms() -> TestResult {
+    let exact = black_scholes_call_greeks(&MARKET, 100.0, 1.0);
+    // A barrier out of reach and a one-date average both give a European call.
+    let far = contract(Payoff::UpAndOutCall { barrier: 2_000.0 });
+    for (terms, steps) in
+        [(contract(PAYOFFS[0]), 50), (far, 50), (far, 1), (contract(PAYOFFS[2]), 1)]
+    {
+        let got = reference_greeks(&MARKET, &terms, steps)?;
+        for (value, want) in got.iter().zip(exact) {
+            assert!((value - want).abs() < 1e-5 * want.abs().max(1.0), "{got:?} vs {exact:?}");
+        }
+    }
+    let put = reference_greeks(&MARKET, &contract(PAYOFFS[1]), 50)?;
+    assert!((put[0] - exact[0] + 1.0).abs() < 1e-12, "{put:?}");
+    assert!((put[1] - exact[1]).abs() < 1e-12, "{put:?}");
+    Ok(())
+}
+
+#[test]
+fn reference_greeks_match_differences_of_the_price() -> TestResult {
+    for payoff in PAYOFFS {
+        for steps in [1, 2, 50] {
+            let got = reference_greeks(&MARKET, &contract(payoff), steps)?;
+            let want = bumped(&contract(payoff), steps)?;
+            assert!((got[0] - want[0]).abs() < 1e-5, "{payoff:?} {steps}: {got:?} vs {want:?}");
+            assert!((got[1] - want[1]).abs() < 1e-5, "{payoff:?} {steps}: {got:?} vs {want:?}");
+            assert!((got[2] - want[2]).abs() < 1e-2, "{payoff:?} {steps}: {got:?} vs {want:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn greek_checkpoints_equal_separate_runs() -> TestResult {
+    let settings = config(1_024, 50, true, false);
+    for payoff in [PAYOFFS[2], PAYOFFS[4]] {
+        let series = greeks_series(&MARKET, &contract(payoff), &settings, &[128, 1_024])?;
+        for (got, paths) in series.iter().zip([128, 1_024]) {
+            let alone = greeks(&MARKET, &contract(payoff), &SimConfig { paths, ..settings })?;
+            assert_eq!(*got, alone);
+        }
+    }
+    assert!(greeks_series(&MARKET, &contract(PAYOFFS[4]), &settings, &[100]).is_err());
     Ok(())
 }
