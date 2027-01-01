@@ -4,7 +4,7 @@ mod common;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
 use mc_conformal::analytic::{black_scholes_call, norm_cdf, norm_quantile};
-use mc_conformal::calibration::{PayoffKind, STANDARD_BOX, run_trial};
+use mc_conformal::calibration::{PayoffKind, Rarity, STANDARD_BOX};
 use mc_conformal::{
     Contract, EngineError, Market, Payoff, Scheme, SimConfig, price, price_series, reference_price,
 };
@@ -170,12 +170,6 @@ fn up_and_out(barrier: f64) -> Payoff {
     Payoff::UpAndOutCall { barrier }
 }
 
-/// Barrier distance in standard deviations of the log price at expiry.
-fn distance(market: &Market, contract: &Contract, barrier: f64) -> f64 {
-    let base = market.spot.max(contract.strike);
-    (barrier / base).ln() / (market.vol * contract.maturity.sqrt())
-}
-
 #[test]
 fn prices_match_the_reference_at_every_distance() -> TestResult {
     for barrier in [102.0, 110.0, 130.0, 145.0, 150.0, 180.0, 220.0] {
@@ -235,14 +229,11 @@ fn normal_intervals_cover_far_barriers() -> TestResult {
     let (mut hits, mut trials) = (0.0, 0.0);
     for index in 0..1_500 {
         let draw = STANDARD_BOX.draw(PayoffKind::UpAndOutCall, 50, 77, index)?;
-        let Payoff::UpAndOutCall { barrier } = draw.contract.payoff else {
-            return Err(EngineError::Unsupported("unexpected payoff"));
-        };
-        if distance(&draw.market, &draw.contract, barrier) <= 2.0 {
+        if draw.rarity() != Rarity::Rare {
             continue;
         }
-        let trial = run_trial(PayoffKind::UpAndOutCall, &settings, &[512], 77, index)?;
-        hits += f64::from(trial.estimates[0].normal_interval(0.9)?.contains(trial.truth));
+        let run = draw.estimate(&settings, &[512])?;
+        hits += f64::from(run[0].normal_interval(0.9)?.contains(draw.truth));
         trials += 1.0;
     }
     // Before steering, this was about 31%.

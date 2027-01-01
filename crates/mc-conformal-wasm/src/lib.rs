@@ -1,6 +1,6 @@
 //! Browser bindings. Each call is pure: same request, same report.
 
-use mc_conformal::calibration::PayoffKind;
+use mc_conformal::calibration::{PayoffKind, Rarity};
 use mc_conformal::conformal::{lower_bound, outcome_interval, price_interval};
 use mc_conformal::experiments::{RegimeShift, misspecification_curve, regime_shift_coverage};
 use mc_conformal::tables::STEPS;
@@ -78,6 +78,19 @@ impl Request {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Identifier of the calibration group this contract belongs to.
+    #[must_use]
+    pub fn group(&self) -> String {
+        let (market, contract) = self.terms();
+        Rarity::of(&market, &contract).id().to_owned()
+    }
+
+    fn terms(&self) -> (Market, Contract) {
+        let payoff = PayoffKind::from(self.family).payoff(self.barrier);
+        let market = Market { spot: self.spot, rate: self.rate, vol: self.vol };
+        (market, Contract { payoff, strike: self.strike, maturity: self.maturity })
     }
 }
 
@@ -182,9 +195,7 @@ fn build(request: &Request, checkpoints: &[u32], quantiles: &[f64]) -> Result<Re
         return Err(EngineError::LengthMismatch { scores, weights });
     }
     let kind = PayoffKind::from(request.family);
-    let market = Market { spot: request.spot, rate: request.rate, vol: request.vol };
-    let (strike, maturity) = (request.strike, request.maturity);
-    let contract = Contract { payoff: kind.payoff(request.barrier), strike, maturity };
+    let (market, contract) = request.terms();
     let config = SimConfig {
         paths: checkpoints.iter().copied().max().unwrap_or(0),
         steps: kind.monitoring_steps(STEPS),
@@ -202,7 +213,8 @@ fn build(request: &Request, checkpoints: &[u32], quantiles: &[f64]) -> Result<Re
     let shown =
         sample_paths(&market, &contract, &SimConfig { steps: STEPS, ..config }, SHOWN_PATHS)?;
     let multiples: Vec<f64> = (0..=15_u32).map(|i| 0.5 + 0.1 * f64::from(i)).collect();
-    let curve = misspecification_curve(&market, maturity, request.level, &multiples, config.seed)?;
+    let curve =
+        misspecification_curve(&market, request.maturity, request.level, &multiples, config.seed)?;
     let mut report = Report {
         reference: reference_price(&market, &contract, config.steps)?,
         series,

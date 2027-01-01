@@ -12,6 +12,13 @@ export const PATH_COUNTS: readonly number[] = tables.paths;
 export const BOX = tables.box;
 export const MIN_PRICE_SHARE = tables.minPriceShare;
 
+/** How unlikely the event is that decides a contract's price. */
+export type Group = "common" | "uncommon" | "rare";
+
+export function isGroup(value: string): value is Group {
+  return value === "common" || value === "uncommon" || value === "rare";
+}
+
 type Method = "plain" | "antithetic" | "control" | "both";
 
 function methodOf(params: Params): Method {
@@ -25,9 +32,9 @@ function methodOf(params: Params): Method {
 }
 
 /** Look up every calibrated path count up to the one the user picked. */
-export function checkpointsFor(params: Params): Checkpoints {
+export function checkpointsFor(params: Params, group: Group): Checkpoints {
   const column = LEVELS.indexOf(params.level);
-  const table = tables.tables[params.family][methodOf(params)];
+  const table = tables.tables[params.family][methodOf(params)][group];
   const paths = PATH_COUNTS.filter((count) => count <= params.paths);
   const quantiles = paths.map((count) => {
     const quantile = table[PATH_COUNTS.indexOf(count)]?.[column];

@@ -1,6 +1,7 @@
 import init, { Family, Request, regime_shift, simulate } from "./wasm/mc_conformal_wasm";
 import type { Report } from "./wasm/mc_conformal_wasm";
-import type { Checkpoints } from "./calibration";
+import { checkpointsFor, isGroup } from "./calibration";
+import type { Checkpoints, Group } from "./calibration";
 import { barrierOf, strikeOf } from "./params";
 import type { FamilyId, Params } from "./params";
 import type {
@@ -65,12 +66,26 @@ function toSeries(report: Report, checkpoints: Checkpoints): SeriesPoint[] {
   }));
 }
 
-function toReport(raw: Report, checkpoints: Checkpoints, started: number): SimulationReport {
+function groupOf(request: Request): Group {
+  const group = request.group();
+  if (!isGroup(group)) {
+    throw new Error(`Unknown calibration group ${group}`);
+  }
+  return group;
+}
+
+function toReport(
+  raw: Report,
+  group: Group,
+  checkpoints: Checkpoints,
+  started: number,
+): SimulationReport {
   const greeks = raw.greeks;
   const measured = (i: number): Measured => ({ value: at(greeks, i), error: at(greeks, i + 1) });
   const band = raw.terminal_interval;
   const risk = raw.risk;
   return {
+    group,
     reference: raw.reference,
     series: toSeries(raw, checkpoints),
     delta: measured(0),
@@ -90,13 +105,15 @@ function toReport(raw: Report, checkpoints: Checkpoints, started: number): Simul
   };
 }
 
-function runSimulation(params: Params, checkpoints: Checkpoints): FromWorker {
+function runSimulation(params: Params): FromWorker {
   const started = performance.now();
   const request = toRequest(params);
   try {
+    const group = groupOf(request);
+    const checkpoints = checkpointsFor(params, group);
     const paths = Uint32Array.from(checkpoints.paths);
     const raw = simulate(request, paths, Float64Array.from(checkpoints.quantiles));
-    const report = toReport(raw, checkpoints, started);
+    const report = toReport(raw, group, checkpoints, started);
     raw.free();
     return { kind: "report", params, report };
   } finally {
@@ -124,7 +141,7 @@ function describe(error: unknown): FromWorker {
 function handle(message: ToWorker): FromWorker {
   try {
     return message.kind === "simulate"
-      ? runSimulation(message.params, message.checkpoints)
+      ? runSimulation(message.params)
       : runRegime(message.level, message.seed);
   } catch (error: unknown) {
     return describe(error);

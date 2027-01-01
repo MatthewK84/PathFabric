@@ -1,14 +1,14 @@
 //! The committed calibration tables must match the current engine.
 //!
 //! Recomputing every row takes minutes, so this checks the cheapest rows of
-//! every payoff and method. All rows share the same scoring code.
+//! every payoff, method and group. All rows share the same scoring code.
 
 use std::error::Error;
 use std::fs;
 use std::thread;
 
-use mc_conformal::calibration::{MIN_PRICE_SHARE, PayoffKind, STANDARD_BOX};
-use mc_conformal::tables::{CONTRACTS, LEVELS, METHODS, PATHS, STEPS, quantile_rows};
+use mc_conformal::calibration::{MIN_PRICE_SHARE, PayoffKind, Rarity, STANDARD_BOX};
+use mc_conformal::tables::{CONTRACTS, LEVELS, METHODS, PATHS, STEPS, quantile_tables};
 use serde_json::{Value, json};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -88,12 +88,15 @@ fn quantiles_match_the_engine() -> TestResult {
     thread::scope(|scope| {
         let workers: Vec<_> = jobs
             .map(|(kind, (name, variance))| {
-                (kind.id(), name, scope.spawn(move || quantile_rows(kind, variance, paths)))
+                (kind.id(), name, scope.spawn(move || quantile_tables(kind, variance, paths)))
             })
             .collect();
         for (kind, name, worker) in workers {
             let want = worker.join().map_err(|_| format!("{kind} {name} panicked"))??;
-            compare(&tables["tables"][kind][name], &format!("{kind} {name}"), &want)?;
+            for (group, rows) in Rarity::ALL.iter().zip(&want) {
+                let (stored, id) = (&tables["tables"][kind][name], group.id());
+                compare(&stored[id], &format!("{kind} {name} {id}"), rows)?;
+            }
         }
         Ok(())
     })

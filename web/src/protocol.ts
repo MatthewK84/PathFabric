@@ -1,4 +1,4 @@
-import type { Checkpoints } from "./calibration";
+import type { Group } from "./calibration";
 import type { Params } from "./params";
 
 /** One interval. */
@@ -30,6 +30,8 @@ export interface Histogram {
 }
 
 export interface SimulationReport {
+  /** Calibration group that the contract belongs to. */
+  readonly group: Group;
   readonly reference: number;
   readonly series: readonly SeriesPoint[];
   readonly delta: Measured;
@@ -52,7 +54,7 @@ export interface RegimePoint {
 }
 
 export type ToWorker =
-  | { readonly kind: "simulate"; readonly params: Params; readonly checkpoints: Checkpoints }
+  | { readonly kind: "simulate"; readonly params: Params }
   | { readonly kind: "regime"; readonly level: number; readonly seed: number };
 
 export type FromWorker =

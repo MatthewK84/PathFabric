@@ -92,6 +92,18 @@ test("the control variate narrows an arithmetic Asian interval", async ({ page }
   await expect.poll(width).toBeGreaterThan(10 * narrow);
 });
 
+test("the page names the contracts used for calibration", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const caption = page.locator(".panel p").first();
+  await expect(caption).toContainText("barrier 1 to 2 standard deviations away");
+  await slide(page, "Barrier, % above spot or strike", 80);
+  await expect(caption).toContainText("barrier over 2 standard deviations away");
+  await page.getByLabel("Payoff", { exact: true }).selectOption("european_put");
+  await slide(page, "Strike, % of spot", 130);
+  await expect(caption).toContainText("in the money");
+});
+
 test("nearly worthless contracts drop the coverage claim", async ({ page }) => {
   await page.goto("/");
   await settle(page);

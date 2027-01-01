@@ -1,4 +1,3 @@
-import { checkpointsFor } from "./calibration";
 import type { Params } from "./params";
 import type { FromWorker, ToWorker } from "./protocol";
 
@@ -61,7 +60,7 @@ export class Engine {
     if (this.queued !== null) {
       const params = this.queued;
       this.queued = null;
-      return { kind: "simulate", params, checkpoints: checkpointsFor(params) };
+      return { kind: "simulate", params };
     }
     if (this.regime !== null) {
       const message: ToWorker = { kind: "regime", ...this.regime };

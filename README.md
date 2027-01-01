@@ -12,42 +12,45 @@ This project recalibrates it with conformal prediction, then measures the result
 ## What it found
 
 1. **The obvious approach targets the wrong number.** Calibrating on repeated simulations predicts the next simulation, not the true price. Calibrating across contracts with known prices fixes that.
-2. **Average coverage then lands on target.** Across 80 settings, it ranges from 87.7% to 91.8% against a target of 90%.
-3. **The standard interval is often good enough.** For most payoffs it catches up by about 2,000 paths.
+2. **Coverage then lands on target for every kind of contract.** Each payoff is calibrated in three groups, by how unlikely its payoff is. Across 240 settings, coverage ranges from 87% to 94% against a target of 90%.
+3. **The standard interval is often good enough.** It fails mainly for unlikely payoffs at low path counts, where coverage falls as low as 63%. By about 2,000 paths, it averages 89%.
 4. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
 
 ## Results
 
-### Average coverage
+### Coverage by kind of contract
 
-Each setting was calibrated on 999 random contracts, then tested on 2,000 new ones. The target is 90%.
+![Coverage of conformal and standard intervals for each payoff and contract group](docs/coverage.png)
 
-| Setting | Paths | Conformal coverage | Normal coverage | Conformal width / normal width |
-|---|---|---|---|---|
-| Barrier with control variate | 128 | 90.5% | 87.6% | 0.99 |
-| Barrier with control variate | 512 | 90.2% | 88.7% | 0.93 |
-| Barrier with control variate | 2,048 | 90.5% | 89.2% | 0.93 |
-| Barrier with control variate | 8,192 | 89.8% | 89.5% | 0.88 |
-| All other settings | 128 | 90.0% | 82.8% | 1.22 |
-| All other settings | 512 | 89.7% | 87.7% | 1.02 |
-| All other settings | 2,048 | 90.0% | 89.7% | 0.98 |
-| All other settings | 8,192 | 90.1% | 89.8% | 0.98 |
+Each group was calibrated on 499 random contracts. Each payoff was then tested on 6,000 new ones. This table covers all 80 payoff, method and path settings, and their 240 groups.
 
-[docs/coverage.md](docs/coverage.md) lists every setting.
+| Paths | Conformal, average | Conformal, worst group | Normal, average | Normal, worst group | Conformal width / normal width |
+|---|---|---|---|---|---|
+| 128 | 89.8% | 87.0% | 83.3% | 62.9% | 1.19 |
+| 512 | 89.8% | 87.0% | 87.6% | 80.0% | 1.02 |
+| 2,048 | 89.9% | 86.9% | 89.4% | 86.1% | 0.98 |
+| 8,192 | 90.1% | 87.1% | 89.6% | 86.4% | 0.98 |
+
+Every group is within three standard errors of 90%. Groups describe the event that decides the price:
+
+- **Up-and-out calls:** barrier under 1, 1 to 2, or over 2 standard deviations away.
+- **Other payoffs:** strike in the money, up to 1 standard deviation out, or further out.
+
+**Other splits still miss.** Calibrating on one feature does not guarantee coverage on another. The worst case found is expensive barrier options, worth over 10% of spot. With a control variate and 8,192 paths, conformal covers 79% of them and the normal interval covers 88%.
+
+[docs/coverage.md](docs/coverage.md) lists every group. `docs/coverage.json` adds splits by price, strike distance, maturity and barrier distance.
 
 ### What steering fixed
 
 A far barrier is rarely hit. Plain runs often saw no knock-out, reported almost no error, and missed the true price. The engine now steers paths toward the barrier and reweights them.
 
-This table compares both versions on 6,000 new contracts at 512 paths. Distance runs from the larger of spot and strike to the barrier, in standard deviations of the log price at expiry.
+This table shows normal coverage on 6,000 new contracts at 512 paths. Distance runs from the larger of spot and strike to the barrier, in standard deviations of the log price at expiry.
 
-| Barrier distance | Contracts | Normal coverage, before | Normal coverage, after | Conformal coverage, before | Conformal coverage, after |
-|---|---|---|---|---|---|
-| Under 1 | 2,463 | 88.7% | 89.8% | 95.8% | 88.8% |
-| 1 to 2 | 2,058 | 82.3% | 90.5% | 91.0% | 90.4% |
-| Over 2 | 1,479 | 30.8% | 87.6% | 79.9% | 96.9% |
-
-Conformal intervals are now too wide for far barriers. [Issue 3](https://github.com/MatthewK84/mc-conformal-options/issues/3) covers calibrating each group separately.
+| Barrier distance | Contracts | Before | After |
+|---|---|---|---|
+| Under 1 | 2,463 | 88.7% | 89.8% |
+| 1 to 2 | 2,058 | 82.3% | 90.5% |
+| Over 2 | 1,479 | 30.8% | 87.6% |
 
 ### Speed
 
@@ -135,10 +138,12 @@ npm run wasm
 npm run dev
 ```
 
-Rebuild the calibration tables and coverage report after any change to the engine. This takes about six minutes on two cores. The tests fail if the committed tables no longer match the engine.
+Rebuild the calibration tables and coverage report after any change to the engine. This takes about 12 minutes on two cores. The tests fail if the committed tables no longer match the engine.
 
 ```sh
 cargo run --release --bin calibrate -- web/src/calibration.json docs/coverage.json docs/coverage.md
+pip install -r reference/requirements-dev.txt
+python3 reference/plot_coverage.py
 ```
 
 ## Deploy your own copy
@@ -192,9 +197,9 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 
 **Price intervals.** Repeating one simulation and calibrating on the repeats predicts the next run, not the true price. This project calibrates across contracts instead:
 
-1. Draw random contracts and compute each true price.
+1. Draw random contracts, compute each true price and sort them into three groups.
 2. Score each one: `|estimate - truth| / (standard error + floor)`.
-3. Use the score quantile in place of the normal quantile.
+3. Use the score quantile of the contract's own group in place of the normal quantile.
 
 **Outcome intervals.** For terminal prices, payoffs and Value at Risk, the simulated outcomes are the calibration set.
 
@@ -202,8 +207,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 
 ## Limitations
 
-- **Coverage is an average.** It holds over contracts drawn from the calibration box, not for each contract.
-- **Coverage differs by contract type.** Far barriers are covered too often. See [what steering fixed](#what-steering-fixed).
+- **Coverage is an average within each group.** It holds over contracts drawn from the calibration box, not for each contract. Some other splits miss the target, as [shown above](#coverage-by-kind-of-contract).
 - **Very small runs have a blind spot.** If no path finishes in the money, an interval can still miss.
 - **The box is finite.** Strikes run from 80% to 150% of spot, volatility 10% to 50%, rates 0% to 8%, and maturities 0.1 to 2 years. Barriers sit 5% to 80% above the larger of spot and strike.
 - **Nearly worthless contracts are excluded.** The population holds contracts worth at least 0.01% of spot. Including the rest flatters conformal, because the normal interval collapses to zero width on them.
@@ -218,7 +222,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 
 | Decision | Reason |
 |---|---|
-| Precomputed calibration tables | References for 999 contracts are too slow to compute per click |
+| Precomputed calibration tables | References for 1,497 contracts are too slow to compute per click |
 | One Web Worker, no Wasm threads | Threads need response headers that GitHub Pages cannot set |
 | Plain sampling for outcome intervals | Antithetic pairs are dependent, which breaks exchangeability |
 | No Sobol sequences | Their points are not exchangeable either |
@@ -230,6 +234,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 - Broadie, Glasserman and Kou (1997), *A continuity correction for discrete barrier options*.
 - Carverhill and Clewlow (1990), *Flexible convolution*.
 - Glasserman (2003), *Monte Carlo Methods in Financial Engineering*.
+- Vovk, Gammerman and Shafer (2005), *Algorithmic Learning in a Random World*. Source of group-conditional conformal prediction.
 
 ## License
 

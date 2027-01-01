@@ -3,11 +3,12 @@
 mod common;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
-use mc_conformal::calibration::{PayoffKind, run_trial};
+use mc_conformal::calibration::{PayoffKind, Rarity, STANDARD_BOX};
 use mc_conformal::conformal::{
     conformal_quantile, lower_bound, outcome_interval, price_interval, recency_weights,
     weighted_quantile,
 };
+use mc_conformal::tables::{CONTRACTS, METHODS, quantile_tables, settings};
 use mc_conformal::{EngineError, Market, SimConfig, expected_shortfall, outcomes};
 
 /// Four binomial standard errors around `level`, allowing for the spread that
@@ -76,26 +77,27 @@ fn split_conformal_is_exact_on_average_with_tiny_calibration_sets() -> TestResul
 }
 
 #[test]
-fn price_intervals_cover_the_true_price_for_new_contracts() -> TestResult {
+fn price_intervals_cover_every_group_of_new_contracts() -> TestResult {
     let points = [128, 2_048];
+    let (_, control) = METHODS[2];
     for kind in PayoffKind::ALL {
-        let settings = config(2_048, 12, false, true);
-        let run = |seed: u64, n: u32| {
-            (0..n)
-                .map(|i| run_trial(kind, &settings, &points, seed, i))
-                .collect::<Result<Vec<_>, _>>()
-        };
-        let (calibration, held_out) = (run(1, 999)?, run(2, 1_500)?);
-        for (slot, paths) in points.iter().enumerate() {
-            let scores: Vec<f64> =
-                calibration.iter().map(|t| t.estimates[slot].score(t.truth)).collect();
-            let q = conformal_quantile(&scores, 0.9)?;
-            let hit = |t: &mc_conformal::calibration::Trial| {
-                price_interval(&t.estimates[slot], q).contains(t.truth)
-            };
-            let coverage = held_out.iter().map(|t| f64::from(hit(t))).sum::<f64>() / 1_500.0;
-            let gap = (coverage - 0.9).abs();
-            assert!(gap < tolerance(0.9, 1_500.0, 999.0), "{kind:?} {paths}: {coverage}");
+        let tables = quantile_tables(kind, control, &points)?;
+        let config = settings(kind, control, 2_048);
+        let mut tallies = [[(0.0, 0.0); 2]; 3];
+        for index in 0..1_500 {
+            let draw = STANDARD_BOX.draw(kind, config.steps, 2, index)?;
+            let group = Rarity::ALL.iter().position(|g| *g == draw.rarity()).unwrap_or(0);
+            for (slot, run) in draw.estimate(&config, &points)?.iter().enumerate() {
+                let interval = price_interval(run, tables[group][slot][1]);
+                tallies[group][slot].0 += f64::from(interval.contains(draw.truth));
+                tallies[group][slot].1 += 1.0;
+            }
+        }
+        for (group, (hits, trials)) in tallies.iter().flatten().enumerate() {
+            let coverage = hits / trials;
+            let allowed =
+                tolerance(0.9, *trials, f64::from(u32::try_from(CONTRACTS).unwrap_or(u32::MAX)));
+            assert!((coverage - 0.9).abs() < allowed, "{kind:?} {group}: {coverage} of {trials}");
         }
     }
     Ok(())

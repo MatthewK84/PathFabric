@@ -112,6 +112,79 @@ fn uniform<R: Rng>(rng: &mut R, range: (f64, f64)) -> f64 {
     range.0 + (range.1 - range.0) * u
 }
 
+/// How unlikely the event is that decides a contract's price.
+///
+/// Rare events make small runs look more certain than they are, so each group
+/// is calibrated separately. For up-and-out calls the event is reaching the
+/// barrier. For other payoffs it is finishing in the money.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rarity {
+    /// A typical path finishes in the money, or the barrier is under one
+    /// standard deviation away.
+    Common,
+    /// The strike is up to one standard deviation out of the money, or the
+    /// barrier is one to two away.
+    Uncommon,
+    /// Anything further away.
+    Rare,
+}
+
+impl Rarity {
+    /// Every group, from most to least likely.
+    pub const ALL: [Self; 3] = [Self::Common, Self::Uncommon, Self::Rare];
+
+    /// Group of a contract. Uses its terms only, never a simulation result.
+    #[must_use]
+    pub fn of(market: &Market, contract: &Contract) -> Self {
+        let (distance, near) = match contract.payoff {
+            Payoff::UpAndOutCall { barrier } => (barrier_distance(market, contract, barrier), 1.0),
+            _ => (strike_distance(market, contract), 0.0),
+        };
+        if distance <= near {
+            Self::Common
+        } else if distance <= near + 1.0 {
+            Self::Uncommon
+        } else {
+            Self::Rare
+        }
+    }
+
+    /// Stable identifier, shared with the web demo.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Common => "common",
+            Self::Uncommon => "uncommon",
+            Self::Rare => "rare",
+        }
+    }
+}
+
+/// Distance from the larger of spot and strike to the barrier, in standard
+/// deviations of the log price at expiry.
+#[must_use]
+pub fn barrier_distance(market: &Market, contract: &Contract, barrier: f64) -> f64 {
+    let start = market.spot.max(contract.strike);
+    (barrier / start).ln() / (market.vol * contract.maturity.sqrt())
+}
+
+/// How far the strike is out of the money, in standard deviations of the log of
+/// the price or average that the payoff reads. Negative means in the money.
+#[must_use]
+pub fn strike_distance(market: &Market, contract: &Contract) -> f64 {
+    let drift = (market.rate - 0.5 * market.vol * market.vol) * contract.maturity;
+    let spread = market.vol * contract.maturity.sqrt();
+    let to_strike = (contract.strike / market.spot).ln();
+    match contract.payoff {
+        Payoff::EuropeanCall | Payoff::UpAndOutCall { .. } => (to_strike - drift) / spread,
+        Payoff::EuropeanPut => (drift - to_strike) / spread,
+        // An average over the path has half the drift and a third of the variance.
+        Payoff::AsianArithmeticCall | Payoff::AsianGeometricCall => {
+            (to_strike - 0.5 * drift) * 3.0_f64.sqrt() / spread
+        }
+    }
+}
+
 /// A contract drawn from the box, with its deterministic price.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Draw {
@@ -121,6 +194,29 @@ pub struct Draw {
     pub contract: Contract,
     /// Reference price.
     pub truth: f64,
+    /// Simulation seed, different for every draw.
+    seed: u64,
+}
+
+impl Draw {
+    /// Calibration group of the contract.
+    #[must_use]
+    pub fn rarity(&self) -> Rarity {
+        Rarity::of(&self.market, &self.contract)
+    }
+
+    /// Price the contract at each checkpoint, replacing the seed in `config`.
+    ///
+    /// # Errors
+    /// Returns [`EngineError`] when `config` or `checkpoints` are invalid.
+    pub fn estimate(
+        &self,
+        config: &SimConfig,
+        checkpoints: &[u32],
+    ) -> Result<Vec<Estimate>, EngineError> {
+        let config = SimConfig { seed: self.seed, ..*config };
+        price_series(&self.market, &self.contract, &config, checkpoints)
+    }
 }
 
 impl CalibrationBox {
@@ -150,38 +246,10 @@ impl CalibrationBox {
             let contract = Contract { payoff: kind.payoff(barrier), strike, maturity };
             let truth = reference_price(&market, &contract, steps)?;
             if truth >= MIN_PRICE_SHARE * CALIBRATION_SPOT {
-                return Ok(Draw { market, contract, truth });
+                let seed = seed.wrapping_mul(1_000_003).wrapping_add(u64::from(index));
+                return Ok(Draw { market, contract, truth, seed });
             }
         }
         Err(EngineError::Unsupported("a box whose contracts are all nearly worthless"))
     }
-}
-
-/// One contract priced at every checkpoint, with its reference price.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Trial {
-    /// Deterministic reference price.
-    pub truth: f64,
-    /// Estimates, one per checkpoint.
-    pub estimates: Vec<Estimate>,
-}
-
-/// Draw, price and reference one contract.
-///
-/// The simulation seed is derived from `seed` and `index`, so trials are
-/// independent of each other.
-///
-/// # Errors
-/// Returns [`EngineError`] when `config` or `checkpoints` are invalid.
-pub fn run_trial(
-    kind: PayoffKind,
-    config: &SimConfig,
-    checkpoints: &[u32],
-    seed: u64,
-    index: u32,
-) -> Result<Trial, EngineError> {
-    let Draw { market, contract, truth } = STANDARD_BOX.draw(kind, config.steps, seed, index)?;
-    let trial_seed = seed.wrapping_mul(1_000_003).wrapping_add(u64::from(index));
-    let trial_config = SimConfig { seed: trial_seed, ..*config };
-    Ok(Trial { truth, estimates: price_series(&market, &contract, &trial_config, checkpoints)? })
 }

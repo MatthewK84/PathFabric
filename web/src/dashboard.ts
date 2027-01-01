@@ -1,4 +1,5 @@
 import uPlot from "uplot";
+import type { Group } from "./calibration";
 import { Chart, token } from "./chart";
 import { count, percent } from "./format";
 import { barrierOf, strikeOf } from "./params";
@@ -6,6 +7,25 @@ import type { Params } from "./params";
 import type { RegimePoint, SimulationReport } from "./protocol";
 
 type Outcome = "terminal" | "payoff";
+
+const INTERVAL_KEY = "Shaded: conformal interval. Dashed: standard normal interval.";
+
+const BARRIER_PEERS: Readonly<Record<Group, string>> = {
+  common: "barrier under 1 standard deviation away",
+  uncommon: "barrier 1 to 2 standard deviations away",
+  rare: "barrier over 2 standard deviations away",
+};
+
+const STRIKE_PEERS: Readonly<Record<Group, string>> = {
+  common: "in the money",
+  uncommon: "up to 1 standard deviation out of the money",
+  rare: "over 1 standard deviation out of the money",
+};
+
+/** Describe the contracts that share a calibration group. */
+function peers(params: Params, group: Group): string {
+  return params.family === "up_and_out_call" ? BARRIER_PEERS[group] : STRIKE_PEERS[group];
+}
 
 const SAMPLE_PATHS = 60;
 const SHIFT_AT = 600;
@@ -24,7 +44,7 @@ const asPercent = (value: number): string => percent(value);
 function convergenceChart(parent: HTMLElement): Chart {
   return new Chart(parent, {
     title: "Price estimate as paths are added",
-    description: "Shaded band: conformal interval. Dashed lines: standard normal interval.",
+    description: INTERVAL_KEY,
     xLabel: "Paths",
     xValues: (v) => count(Math.round(2 ** v)),
     series: [
@@ -131,16 +151,7 @@ export class Dashboard {
 
   draw(params: Params, report: SimulationReport): void {
     this.latest = { params, report };
-    const s = report.series;
-    this.convergence.draw([
-      s.map((p) => Math.log2(p.paths)),
-      s.map((p) => p.conformal.high),
-      s.map((p) => p.conformal.low),
-      s.map((p) => p.normal.high),
-      s.map((p) => p.normal.low),
-      s.map((p) => p.price),
-      s.map(() => report.reference),
-    ]);
+    this.drawConvergence(params, report);
     this.drawPaths(params, report);
     this.drawHistogram(params, report);
     const curve = report.misspecification;
@@ -160,6 +171,23 @@ export class Dashboard {
         points.map(() => level),
       ],
       [{ x: SHIFT_AT, label: "Volatility doubles", low: true }],
+    );
+  }
+
+  private drawConvergence(params: Params, report: SimulationReport): void {
+    const s = report.series;
+    this.convergence.draw(
+      [
+        s.map((p) => Math.log2(p.paths)),
+        s.map((p) => p.conformal.high),
+        s.map((p) => p.conformal.low),
+        s.map((p) => p.normal.high),
+        s.map((p) => p.normal.low),
+        s.map((p) => p.price),
+        s.map(() => report.reference),
+      ],
+      [],
+      `${INTERVAL_KEY} Conformal is calibrated on contracts like this one: ${peers(params, report.group)}.`,
     );
   }
 
