@@ -2,10 +2,10 @@
 
 use crate::analytic::norm_quantile;
 use crate::error::{EngineError, in_range};
-use crate::estimator::Estimator;
+use crate::estimator::{Estimator, PriceMoments};
 use crate::intervals::Sample;
 use crate::market::{Contract, Market, SimConfig};
-use crate::numeric::{Moments, count};
+use crate::numeric::count;
 use crate::parallel::{CHUNK_UNITS, map_chunks};
 use crate::paths::{Stepper, payoff_value};
 use crate::rng::{Purpose, fill_normals, stream};
@@ -101,8 +101,8 @@ where
     })
 }
 
-fn chunk_moments(estimator: &Estimator, config: &SimConfig) -> Vec<Moments> {
-    fold_units(estimator, config, |moments: &mut Moments, (y, x)| moments.push(y, x))
+fn chunk_moments(estimator: &Estimator, config: &SimConfig) -> Vec<PriceMoments> {
+    fold_units(estimator, config, |moments: &mut PriceMoments, (y, x)| moments.push([y], [x]))
 }
 
 /// Run the same simulation as [`price`], but keep every unit's contribution.
@@ -117,9 +117,9 @@ pub fn sample(
     let estimator = Estimator::new(market, contract, config)?;
     let chunks = fold_units(&estimator, config, |rows: &mut Vec<(f64, f64)>, row| rows.push(row));
     let rows: Vec<(f64, f64)> = chunks.into_iter().flatten().collect();
-    let mut moments = Moments::default();
+    let mut moments = PriceMoments::default();
     for (y, x) in &rows {
-        moments.push(*y, *x);
+        moments.push([*y], [*x]);
     }
     let (price, std_error) = estimator.summarize(&moments);
     let values = rows.into_iter().map(|row| estimator.contribution(&moments, row)).collect();
@@ -137,8 +137,9 @@ pub fn price(
     config: &SimConfig,
 ) -> Result<Estimate, EngineError> {
     let estimator = Estimator::new(market, contract, config)?;
-    let total =
-        chunk_moments(&estimator, config).into_iter().fold(Moments::default(), Moments::merge);
+    let total = chunk_moments(&estimator, config)
+        .into_iter()
+        .fold(PriceMoments::default(), PriceMoments::merge);
     Ok(summarize(market, &estimator, &total, config.paths))
 }
 
@@ -165,7 +166,7 @@ pub fn price_series(
             expected: "a multiple of 64 units, at most `paths`",
         });
     }
-    let mut running = Moments::default();
+    let mut running = PriceMoments::default();
     let mut done = 0;
     let mut series = Vec::with_capacity(checkpoints.len());
     for moments in chunk_moments(&estimator, config) {
@@ -178,7 +179,12 @@ pub fn price_series(
     Ok(series)
 }
 
-fn summarize(market: &Market, estimator: &Estimator, moments: &Moments, paths: u32) -> Estimate {
+fn summarize(
+    market: &Market,
+    estimator: &Estimator,
+    moments: &PriceMoments,
+    paths: u32,
+) -> Estimate {
     let (price, std_error) = estimator.summarize(moments);
     let floor = FLOOR_AT_ONE_PATH * market.spot / f64::from(paths).sqrt();
     Estimate { price, std_error, paths, score_scale: std_error + floor }

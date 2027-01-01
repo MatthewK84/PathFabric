@@ -5,7 +5,8 @@ mod common;
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
 use mc_conformal::analytic::black_scholes_call_greeks;
 use mc_conformal::{
-    Contract, EngineError, Greeks, Market, Measured, Scheme, SimConfig, greeks, reference_price,
+    Contract, EngineError, Greeks, Market, Measured, Payoff, Scheme, SimConfig, greeks,
+    reference_price,
 };
 
 fn assert_close(label: &str, got: Measured, want: f64, slack: f64) {
@@ -57,4 +58,56 @@ fn every_payoff_matches_bump_and_reprice() -> TestResult {
 fn euler_is_rejected() {
     let settings = SimConfig { scheme: Scheme::Euler, ..config(1_000, 10, false, false) };
     assert!(greeks(&MARKET, &contract(PAYOFFS[0]), &settings).is_err());
+}
+
+/// Barriers from under one to about three standard deviations away.
+const BARRIERS: [f64; 4] = [108.0, 130.0, 150.0, 180.0];
+
+#[test]
+fn barrier_greeks_match_at_every_distance() -> TestResult {
+    for barrier in BARRIERS {
+        let terms = contract(Payoff::UpAndOutCall { barrier });
+        for antithetic in [false, true] {
+            let got = greeks(&MARKET, &terms, &config(100_000, 50, antithetic, false))?;
+            compare(&format!("barrier {barrier}"), &got, bumped(&terms, 50)?);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn barrier_greeks_are_precise_at_demo_settings() -> TestResult {
+    // Likelihood ratios gave errors of 0.026, 0.013 and 3.7 here.
+    let got = greeks(&MARKET, &contract(PAYOFFS[4]), &config(8_192, 50, false, false))?;
+    assert!(got.delta.std_error < 0.0026, "{got:?}");
+    assert!(got.gamma.std_error < 0.0007, "{got:?}");
+    assert!(got.vega.std_error < 0.5, "{got:?}");
+    Ok(())
+}
+
+#[test]
+fn barrier_greeks_work_with_very_few_steps() -> TestResult {
+    for steps in [1, 2, 3] {
+        let terms = contract(PAYOFFS[4]);
+        let got = greeks(&MARKET, &terms, &config(50_000, steps, false, false))?;
+        compare(&format!("{steps} steps"), &got, bumped(&terms, steps)?);
+    }
+    Ok(())
+}
+
+#[test]
+fn barrier_greek_errors_are_honest() -> TestResult {
+    // The share of 90% intervals that hold the true value, over many seeds.
+    let terms = contract(PAYOFFS[4]);
+    let want = bumped(&terms, 50)?;
+    let mut hits = [0.0; 3];
+    for seed in 0..400 {
+        let got = greeks(&MARKET, &terms, &SimConfig { seed, ..config(2_048, 50, false, false) })?;
+        for ((hit, greek), truth) in hits.iter_mut().zip([got.delta, got.gamma, got.vega]).zip(want)
+        {
+            *hit += f64::from((greek.value - truth).abs() < 1.645 * greek.std_error) / 400.0;
+        }
+    }
+    assert!(hits.iter().all(|h| *h > 0.83 && *h < 0.96), "{hits:?}");
+    Ok(())
 }

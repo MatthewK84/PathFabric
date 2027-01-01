@@ -14,72 +14,149 @@ pub(crate) fn ceil_rank(target: f64, n: usize) -> Option<usize> {
     (1..=n).find(|&k| count(k) >= target - 1e-9)
 }
 
-/// Running means and co-moments of an estimator `y` and its control `x`.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Moments {
+/// Running means and co-moments of `Y` estimators and `X` shared controls.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Moments<const Y: usize, const X: usize> {
     n: f64,
-    mean_y: f64,
-    mean_x: f64,
-    yy: f64,
-    xx: f64,
-    xy: f64,
+    mean_y: [f64; Y],
+    mean_x: [f64; X],
+    yy: [f64; Y],
+    xx: [[f64; X]; X],
+    /// Rows are controls and columns are estimators.
+    xy: [[f64; Y]; X],
 }
 
-impl Moments {
+impl<const Y: usize, const X: usize> Default for Moments<Y, X> {
+    fn default() -> Self {
+        Self {
+            n: 0.0,
+            mean_y: [0.0; Y],
+            mean_x: [0.0; X],
+            yy: [0.0; Y],
+            xx: [[0.0; X]; X],
+            xy: [[0.0; Y]; X],
+        }
+    }
+}
+
+/// Smallest share of a control's variation that must remain, after earlier
+/// controls are fitted, for it to be used.
+const INDEPENDENT: f64 = 1e-10;
+
+impl<const Y: usize, const X: usize> Moments<Y, X> {
     /// Add one observation.
-    pub(crate) fn push(&mut self, y: f64, x: f64) {
+    pub(crate) fn push(&mut self, y: [f64; Y], x: [f64; X]) {
         self.n += 1.0;
-        let dy = y - self.mean_y;
-        let dx = x - self.mean_x;
-        self.mean_y += dy / self.n;
-        self.mean_x += dx / self.n;
-        self.yy += dy * (y - self.mean_y);
-        self.xx += dx * (x - self.mean_x);
-        self.xy += dx * (y - self.mean_y);
+        for (i, value) in y.iter().enumerate() {
+            let gap = value - self.mean_y[i];
+            self.mean_y[i] += gap / self.n;
+            self.yy[i] += gap * (value - self.mean_y[i]);
+        }
+        let mut gaps = [0.0; X];
+        for (i, value) in x.iter().enumerate() {
+            gaps[i] = value - self.mean_x[i];
+            self.mean_x[i] += gaps[i] / self.n;
+        }
+        for (i, gap) in gaps.iter().enumerate() {
+            for (j, value) in x.iter().enumerate() {
+                self.xx[i][j] += gap * (value - self.mean_x[j]);
+            }
+            for (j, value) in y.iter().enumerate() {
+                self.xy[i][j] += gap * (value - self.mean_y[j]);
+            }
+        }
     }
 
     /// Combine two disjoint samples.
     #[must_use]
-    pub(crate) fn merge(self, other: Self) -> Self {
+    pub(crate) fn merge(mut self, other: Self) -> Self {
         let n = self.n + other.n;
         if n <= 0.0 {
             return self;
         }
-        let dy = other.mean_y - self.mean_y;
-        let dx = other.mean_x - self.mean_x;
-        let w = self.n * other.n / n;
-        Self {
-            n,
-            mean_y: self.mean_y + dy * other.n / n,
-            mean_x: self.mean_x + dx * other.n / n,
-            yy: self.yy + other.yy + dy * dy * w,
-            xx: self.xx + other.xx + dx * dx * w,
-            xy: self.xy + other.xy + dx * dy * w,
+        let (share, weight) = (other.n / n, self.n * other.n / n);
+        let mut gap_y = [0.0; Y];
+        for (i, gap) in gap_y.iter_mut().enumerate() {
+            *gap = other.mean_y[i] - self.mean_y[i];
+            self.yy[i] += other.yy[i] + *gap * *gap * weight;
+            self.mean_y[i] += *gap * share;
         }
+        let mut gap_x = [0.0; X];
+        for (i, gap) in gap_x.iter_mut().enumerate() {
+            *gap = other.mean_x[i] - self.mean_x[i];
+            self.mean_x[i] += *gap * share;
+        }
+        for (i, gap) in gap_x.iter().enumerate() {
+            for (j, paired) in gap_x.iter().enumerate() {
+                self.xx[i][j] += other.xx[i][j] + gap * paired * weight;
+            }
+            for (j, paired) in gap_y.iter().enumerate() {
+                self.xy[i][j] += other.xy[i][j] + gap * paired * weight;
+            }
+        }
+        self.n = n;
+        self
     }
 
-    /// Sample mean and its standard error.
+    /// Sample means and their standard errors.
     #[must_use]
-    pub(crate) fn plain(&self) -> (f64, f64) {
-        (self.mean_y, standard_error(self.yy, self.n, 1.0))
+    pub(crate) fn plain(&self) -> [(f64, f64); Y] {
+        let mut out = [(0.0, 0.0); Y];
+        for (i, slot) in out.iter_mut().enumerate() {
+            *slot = (self.mean_y[i], standard_error(self.yy[i], self.n, 1.0));
+        }
+        out
     }
 
-    /// Least-squares slope of `y` on the control, when the control varies.
+    /// Least-squares slopes of every estimator on the controls, by
+    /// Gauss-Jordan elimination, and the number of controls used. Rows are
+    /// controls. A control that does not vary, or that repeats earlier ones, is
+    /// left out and gets a slope of zero.
     #[must_use]
-    pub(crate) fn slope(&self) -> Option<f64> {
-        let varies = self.xx > f64::EPSILON * self.mean_x * self.mean_x * self.n;
-        varies.then(|| self.xy / self.xx)
+    pub(crate) fn slopes(&self) -> ([[f64; Y]; X], usize) {
+        let (mut left, mut right) = (self.xx, self.xy);
+        let mut slopes = [[0.0; Y]; X];
+        let mut used = [false; X];
+        for k in 0..X {
+            let pivot = left[k][k];
+            let rounding = f64::EPSILON * self.mean_x[k] * self.mean_x[k] * self.n;
+            if pivot <= rounding.max(INDEPENDENT * self.xx[k][k]) {
+                continue;
+            }
+            used[k] = true;
+            left[k] = left[k].map(|v| v / pivot);
+            right[k] = right[k].map(|v| v / pivot);
+            let (row_left, row_right) = (left[k], right[k]);
+            for i in (0..X).filter(|i| *i != k) {
+                let factor = left[i][k];
+                for (value, pivot_value) in left[i].iter_mut().zip(row_left) {
+                    *value -= factor * pivot_value;
+                }
+                for (value, pivot_value) in right[i].iter_mut().zip(row_right) {
+                    *value -= factor * pivot_value;
+                }
+            }
+        }
+        for (k, slope) in slopes.iter_mut().enumerate().filter(|(k, _)| used[*k]) {
+            *slope = right[k];
+        }
+        (slopes, used.iter().filter(|u| **u).count())
     }
 
-    /// Regression-adjusted mean and standard error, given the control mean.
+    /// Regression-adjusted means and standard errors, given the control means.
     #[must_use]
-    pub(crate) fn controlled(&self, control_mean: f64) -> (f64, f64) {
-        let Some(beta) = self.slope() else {
-            return self.plain();
-        };
-        let residual = (self.yy - beta * self.xy).max(0.0);
-        let mean = self.mean_y - beta * (self.mean_x - control_mean);
-        (mean, standard_error(residual, self.n, 2.0))
+    pub(crate) fn controlled(&self, control_means: [f64; X]) -> [(f64, f64); Y] {
+        let (slopes, used) = self.slopes();
+        let mut out = [(0.0, 0.0); Y];
+        for (j, slot) in out.iter_mut().enumerate() {
+            let (mut mean, mut residual) = (self.mean_y[j], self.yy[j]);
+            for (k, slope) in slopes.iter().enumerate() {
+                mean -= slope[j] * (self.mean_x[k] - control_means[k]);
+                residual -= slope[j] * self.xy[k][j];
+            }
+            *slot = (mean, standard_error(residual.max(0.0), self.n, 1.0 + count(used)));
+        }
+        out
     }
 }
 

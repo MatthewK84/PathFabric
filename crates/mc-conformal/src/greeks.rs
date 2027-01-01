@@ -2,15 +2,16 @@
 //!
 //! Continuous payoffs use pathwise delta and vega. Gamma differentiates the
 //! pathwise delta with a likelihood ratio, because the pathwise second
-//! derivative misses the kink at the strike. The barrier payoff jumps, so all
-//! three of its Greeks use likelihood ratios.
+//! derivative misses the kink at the strike. The barrier payoff jumps, so its
+//! Greeks come from paths that always survive.
 
 use crate::error::EngineError;
 use crate::market::{Contract, Market, Payoff, Scheme, SimConfig};
 use crate::numeric::Moments;
 use crate::parallel::map_chunks;
-use crate::paths::{PathSummary, Stepper, payoff_value};
+use crate::paths::{PathSummary, Stepper};
 use crate::rng::{Purpose, fill_normals, stream};
+use crate::survival::SurvivingPaths;
 
 /// An estimate with its standard error.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -41,15 +42,11 @@ struct Tangent {
     arithmetic_vol: f64,
     geometric_vol: f64,
     first_normal: f64,
-    /// Likelihood-ratio score in volatility.
-    vol_score: f64,
 }
 
-/// An estimator and its zero-mean control, for each Greek.
-type Triple = [(f64, f64); 3];
-
+/// Terms shared by every path of a continuous payoff.
 #[derive(Debug, Clone, Copy)]
-struct Setup<'a> {
+struct Pathwise<'a> {
     stepper: Stepper,
     contract: &'a Contract,
     discount: f64,
@@ -57,16 +54,15 @@ struct Setup<'a> {
     root_dt: f64,
 }
 
-impl Setup<'_> {
+impl Pathwise<'_> {
     fn walk(&self, normals: &[f64], sign: f64) -> Tangent {
         let (mut price, mut log) = (self.stepper.spot, 0.0);
-        let (mut log_vol, mut weighted, mut log_vol_sum, mut vol_score) = (0.0, 0.0, 0.0, 0.0);
+        let (mut log_vol, mut weighted, mut log_vol_sum) = (0.0, 0.0, 0.0);
         for z in normals.iter().map(|z| sign * z) {
             (price, log) = self.stepper.advance(price, log, z);
             log_vol += self.root_dt * z - self.vol * self.root_dt * self.root_dt;
             weighted += price * log_vol;
             log_vol_sum += log_vol;
-            vol_score += (z * z - 1.0) / self.vol - z * self.root_dt;
         }
         let path = self.stepper.summarize(normals, sign);
         Tangent {
@@ -75,7 +71,6 @@ impl Setup<'_> {
             arithmetic_vol: weighted / self.stepper.steps,
             geometric_vol: path.geometric * log_vol_sum / self.stepper.steps,
             first_normal: sign * normals.first().copied().unwrap_or(0.0),
-            vol_score,
         }
     }
 
@@ -93,40 +88,51 @@ impl Setup<'_> {
         (level, level_vol, if live { slope * self.discount } else { 0.0 })
     }
 
-    fn smooth(&self, t: &Tangent) -> Triple {
-        let (level, level_vol, slope) = self.exposure(t);
+    /// Delta, gamma and vega of one path, with the first draw as a control.
+    fn observe(&self, normals: &[f64], sign: f64) -> ([f64; 3], [f64; 1]) {
+        let tangent = self.walk(normals, sign);
+        let (level, level_vol, slope) = self.exposure(&tangent);
         let spot = self.stepper.spot;
-        let score = t.first_normal / (self.vol * self.root_dt);
+        let score = tangent.first_normal / (self.vol * self.root_dt);
         let delta = slope * level / spot;
         let gamma = delta / spot * (score - 1.0);
-        [(delta, 0.0), (gamma, t.first_normal), (slope * level_vol, 0.0)]
-    }
-
-    fn jump(&self, t: &Tangent) -> Triple {
-        let value = self.discount * payoff_value(self.contract, &t.path);
-        let spot = self.stepper.spot;
-        let scale = self.vol * self.root_dt;
-        let z = t.first_normal;
-        let delta_score = z / (spot * scale);
-        let gamma_score = ((z * z - 1.0) / scale - z) / (spot * spot * scale);
-        [
-            (value * delta_score, delta_score),
-            (value * gamma_score, gamma_score),
-            (value * t.vol_score, t.vol_score),
-        ]
-    }
-
-    fn observe(&self, normals: &[f64], sign: f64) -> Triple {
-        let tangent = self.walk(normals, sign);
-        match self.contract.payoff {
-            Payoff::UpAndOutCall { .. } => self.jump(&tangent),
-            _ => self.smooth(&tangent),
-        }
+        ([delta, gamma, slope * level_vol], [tangent.first_normal])
     }
 }
 
-fn average(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
-    (f64::midpoint(a.0, b.0), f64::midpoint(a.1, b.1))
+fn average<const N: usize>(mut a: [f64; N], b: [f64; N]) -> [f64; N] {
+    for (left, right) in a.iter_mut().zip(b) {
+        *left = f64::midpoint(*left, right);
+    }
+    a
+}
+
+/// Average an estimator of the three Greeks over every unit, and adjust for
+/// its controls, whose means are zero.
+fn simulate<const X: usize>(
+    config: &SimConfig,
+    observe: impl Fn(&[f64], f64) -> ([f64; 3], [f64; X]) + Sync + Send,
+) -> Greeks {
+    let chunks = map_chunks(config.units(), |chunk, units| {
+        let mut rng = stream(config.seed, Purpose::Greeks, chunk);
+        let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
+        let mut moments = Moments::<3, X>::default();
+        for _ in 0..units {
+            fill_normals(&mut rng, &mut normals);
+            let (mut greeks, mut controls) = observe(&normals, 1.0);
+            if config.variance.antithetic {
+                let (mirror, mirror_controls) = observe(&normals, -1.0);
+                greeks = average(greeks, mirror);
+                controls = average(controls, mirror_controls);
+            }
+            moments.push(greeks, controls);
+        }
+        moments
+    });
+    let total = chunks.into_iter().fold(Moments::default(), Moments::merge);
+    let [delta, gamma, vega] =
+        total.controlled([0.0; X]).map(|(value, std_error)| Measured { value, std_error });
+    Greeks { delta, gamma, vega }
 }
 
 /// Estimate delta, gamma and vega.
@@ -144,36 +150,16 @@ pub fn greeks(
     if config.scheme == Scheme::Euler {
         return Err(EngineError::Unsupported("Greeks need the exact scheme"));
     }
-    let setup = Setup {
+    if let Payoff::UpAndOutCall { barrier } = contract.payoff {
+        let paths = SurvivingPaths::new(market, contract, barrier, config.steps);
+        return Ok(simulate(config, |normals, sign| paths.observe(normals, sign)));
+    }
+    let pathwise = Pathwise {
         stepper: Stepper::new(market, contract.maturity, config),
         contract,
         discount: contract.discount(market),
         vol: market.vol,
         root_dt: (contract.maturity / f64::from(config.steps)).sqrt(),
     };
-    let chunks = map_chunks(config.units(), |chunk, units| {
-        let mut rng = stream(config.seed, Purpose::Greeks, chunk);
-        let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
-        let mut moments = [Moments::default(); 3];
-        for _ in 0..units {
-            fill_normals(&mut rng, &mut normals);
-            let mut row = setup.observe(&normals, 1.0);
-            if config.variance.antithetic {
-                let mirror = setup.observe(&normals, -1.0);
-                row = [0, 1, 2].map(|i| average(row[i], mirror[i]));
-            }
-            for (slot, (y, x)) in moments.iter_mut().zip(row) {
-                slot.push(y, x);
-            }
-        }
-        moments
-    });
-    let total = chunks
-        .into_iter()
-        .fold([Moments::default(); 3], |sum, part| [0, 1, 2].map(|i| sum[i].merge(part[i])));
-    let [delta, gamma, vega] = total.map(|m| {
-        let (value, std_error) = m.controlled(0.0);
-        Measured { value, std_error }
-    });
-    Ok(Greeks { delta, gamma, vega })
+    Ok(simulate(config, |normals, sign| pathwise.observe(normals, sign)))
 }

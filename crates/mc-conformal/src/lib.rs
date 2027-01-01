@@ -30,12 +30,14 @@ mod estimator;
 pub mod experiments;
 mod greeks;
 pub mod intervals;
+mod jet;
 mod market;
 mod numeric;
 mod parallel;
 mod paths;
 mod reference;
 mod rng;
+mod survival;
 pub mod tables;
 
 pub use engine::{

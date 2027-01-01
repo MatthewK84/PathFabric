@@ -11,6 +11,9 @@ use crate::market::{Contract, Market, Payoff, Scheme, SimConfig};
 use crate::numeric::Moments;
 use crate::paths::{PathSummary, Stepper, payoff_value};
 
+/// One price estimator and its control.
+pub(crate) type PriceMoments = Moments<1, 1>;
+
 /// Quantity whose mean is known in closed form.
 #[derive(Debug, Clone, Copy)]
 enum Control {
@@ -134,16 +137,16 @@ impl Estimator {
     }
 
     /// Contribution of one observation to the price, once the run is complete.
-    pub(crate) fn contribution(&self, moments: &Moments, (y, x): (f64, f64)) -> f64 {
-        let adjust =
-            self.control_mean.map_or(0.0, |mean| moments.slope().unwrap_or(0.0) * (x - mean));
+    pub(crate) fn contribution(&self, moments: &PriceMoments, (y, x): (f64, f64)) -> f64 {
+        let ([[slope]], _) = moments.slopes();
+        let adjust = self.control_mean.map_or(0.0, |mean| slope * (x - mean));
         self.known + y - adjust
     }
 
     /// Price and standard error from the accumulated observations.
-    pub(crate) fn summarize(&self, moments: &Moments) -> (f64, f64) {
-        let (mean, std_error) =
-            self.control_mean.map_or_else(|| moments.plain(), |mean| moments.controlled(mean));
+    pub(crate) fn summarize(&self, moments: &PriceMoments) -> (f64, f64) {
+        let [(mean, std_error)] =
+            self.control_mean.map_or_else(|| moments.plain(), |mean| moments.controlled([mean]));
         (self.known + mean, std_error)
     }
 }

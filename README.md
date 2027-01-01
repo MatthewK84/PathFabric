@@ -75,6 +75,18 @@ This table shows normal coverage on 6,000 new contracts at 512 paths. Distance r
 | 1 to 2 | 2,058 | 82.3% | 90.5% |
 | Over 2 | 1,479 | 30.8% | 87.6% |
 
+### Barrier Greeks
+
+Greeks for barrier options used to be lost in noise. At the demo's settings, the error on gamma was as large as gamma itself. Surviving paths and Stein controls fix that:
+
+| Greek | True value | Error before | Error now | Gain at equal run time |
+|---|---|---|---|---|
+| Delta | 0.0591 | 0.0260 | 0.0016 | 9x |
+| Gamma | -0.0127 | 0.0130 | 0.0003 | 23x |
+| Vega | -25.70 | 3.66 | 0.35 | 6x |
+
+These figures use 8,192 paths and a barrier 30% above spot. Across five test contracts, gains at equal run time ranged from 3x to 37x. The smallest was for delta when the barrier is very close. [How it works](#greeks) explains the method.
+
 ### Speed
 
 An arithmetic Asian call with 50 observation dates, on one thread. The last column combines speed with accuracy: it scales each run time to a fixed standard error of 0.001.
@@ -206,7 +218,13 @@ Up-and-out calls with a control variate also change how paths are drawn:
 Pathwise derivatives work where the payoff is continuous, so they give delta and vega for European and Asian options. They fail in two places:
 
 - **Gamma:** the payoff slope jumps at the strike. The engine applies a likelihood ratio to the pathwise delta instead.
-- **Barriers:** the payoff itself jumps. Pathwise delta gave 0.38 in a test where the true value is 0.06. All barrier Greeks use likelihood ratios.
+- **Barriers:** the payoff itself jumps. Pathwise delta gave 0.38 in a test where the true value is 0.06.
+
+Barrier Greeks therefore use a different simulation, in three steps:
+
+1. **Survive every step.** Each step is drawn given that it stays below the barrier, and the path carries the probability of doing so. The last step is integrated exactly. The result is smooth, so it can be differentiated.
+2. **Differentiate once.** Each number carries its own derivatives through the calculation, so delta, gamma and vega come from one pass.
+3. **Cancel the noise.** Stein's identity gives terms with a known mean of zero that move closely with the Greeks. Regressing on four of them removes most of the remaining error.
 
 ### Reference prices
 
@@ -238,7 +256,8 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 - **Conformal does not fix a wrong model.** A 90% interval calibrated at 20% volatility covers 73% of outcomes at 30%, and 58% at 40%.
 - **Recency weights carry no exact guarantee.** Their recovery is measured here, not proven.
 - **Expected shortfall has no coverage claim.** It is a tail average, and conformal coverage concerns single outcomes.
-- **Barrier Greeks are noisy.** Likelihood ratios are unbiased but have high variance, most of all for gamma. Read the standard errors.
+- **Error bars on barrier Greeks need about 2,000 paths.** Below that they are too narrow. At 128 paths, a 90% interval holds the true value only 45% to 72% of the time. [Issue 9](https://github.com/MatthewK84/mc-conformal-options/issues/9) covers calibrating them.
+- **Gamma for Asian options is noisier.** It still uses a likelihood ratio on the first step.
 - **Monitoring is discrete.** Asian averages and barriers use path steps only.
 - **The market is simple.** One asset, constant rate and volatility, no dividends.
 
@@ -250,13 +269,14 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 | One Web Worker, no Wasm threads | Threads need response headers that GitHub Pages cannot set |
 | Plain sampling for outcome intervals | Antithetic pairs are dependent, which breaks exchangeability |
 | No Sobol sequences | Their points are not exchangeable either |
-| uPlot for charts | The whole site is under 90 KB compressed, plus a 10 KB worker script |
+| uPlot for charts | The whole site is about 100 KB compressed, plus a 13 KB worker script |
 
 ## References
 
 - Barber, Candes, Ramdas and Tibshirani (2023), *Conformal prediction beyond exchangeability*.
 - Broadie, Glasserman and Kou (1997), *A continuity correction for discrete barrier options*.
 - Carverhill and Clewlow (1990), *Flexible convolution*.
+- Glasserman and Staum (2001), *Conditioning on one-step survival for barrier option simulations*.
 - Glasserman (2003), *Monte Carlo Methods in Financial Engineering*.
 - Hall (1992), *On the removal of skewness by transformation*. Source of the skewness correction.
 - Vovk, Gammerman and Shafer (2005), *Algorithmic Learning in a Random World*. Source of group-conditional conformal prediction.
