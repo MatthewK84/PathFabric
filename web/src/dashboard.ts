@@ -5,6 +5,8 @@ import { count, percent } from "./format";
 import { barrierOf, strikeOf } from "./params";
 import type { Params } from "./params";
 import type { RegimePoint, SimulationReport } from "./protocol";
+import { thin } from "./table";
+import type { TableView } from "./table";
 
 type Outcome = "terminal" | "payoff";
 
@@ -27,11 +29,37 @@ function peers(params: Params, group: Group): string {
   return params.family === "up_and_out_call" ? BARRIER_PEERS[group] : STRIKE_PEERS[group];
 }
 
+/** Sixty columns help nobody, so give the spread of the paths at each date. */
+function spread(
+  times: readonly number[],
+  paths: readonly (readonly number[])[],
+  limits: readonly (readonly [string, number])[],
+): TableView {
+  const rows = times.map((time, i) => {
+    const prices = paths.map((path) => path[i] ?? Number.NaN).sort((a, b) => a - b);
+    const picks = [prices[0], prices[Math.floor(prices.length / 2)], prices.at(-1)];
+    return [
+      time.toFixed(2),
+      ...picks.map((price) => (price ?? Number.NaN).toFixed(2)),
+      ...limits.map(([, value]) => value.toFixed(2)),
+    ];
+  });
+  const head = ["Years", "Lowest path", "Middle", "Highest path", ...limits.map(([name]) => name)];
+  return { head, rows: thin(rows) };
+}
+
 const SAMPLE_PATHS = 60;
 const SHIFT_AT = 600;
 
 function line(label: string, color: string, width = 1.5, dash?: number[]): uPlot.Series {
-  const base: uPlot.Series = { label, stroke: token(color), width, points: { show: false } };
+  // One path count makes no line, so mark the point itself.
+  const alone = (plot: uPlot): boolean => plot.data[0].length === 1;
+  const base: uPlot.Series = {
+    label,
+    stroke: token(color),
+    width,
+    points: { show: alone, size: 7, fill: token(color) },
+  };
   return dash === undefined ? base : { ...base, dash };
 }
 
@@ -197,10 +225,15 @@ export class Dashboard {
     const capped = params.family === "up_and_out_call";
     const barrier = first.map(() => (capped ? barrierOf(params) : null));
     const shown = report.samplePaths.map((path) => [...path]);
+    const limits: [string, number][] = [["Strike", strikeOf(params)]];
+    if (capped) {
+      limits.push(["Barrier", barrierOf(params)]);
+    }
     this.paths.draw(
       [times, ...shown, first.map(() => strikeOf(params)), barrier],
       [],
       `${count(shown.length)} sample paths. Dotted line: strike.${capped ? " Solid orange line: barrier." : ""}`,
+      () => spread(times, report.samplePaths, limits),
     );
   }
 

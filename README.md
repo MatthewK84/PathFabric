@@ -2,7 +2,7 @@
 
 [![Checks and deploy](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml/badge.svg)](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml)
 
-**[Open the live demo](https://matthewk84.github.io/PathFabric/)**. It runs in your browser, with no server.
+**[Open the live demo](https://matthewk84.github.io/PathFabric/)**. It runs in your browser, with no server. Three examples show where to look, and **Copy link** shares exactly what you see.
 
 Exotic option pricing in Rust, built around one question: **how little computing does a trustworthy price need?**
 
@@ -123,6 +123,7 @@ The [open issues](https://github.com/MatthewK84/PathFabric/issues) list what cou
 - **Greeks:** delta, gamma and vega, each with a standard error.
 - **Reference values:** closed forms and deterministic quadrature for every payoff.
 - **Reproducible:** one seed gives the same result at any thread count, and in the browser.
+- **Tested demo:** Chrome, Firefox, Safari's engine and a phone layout, with an accessibility scan and every chart as a table.
 - **FPGA design:** VHDL for one product, a bit-exact Rust model and tests that compare them.
 - **Research tools:** conformal, bootstrap and skewness-corrected intervals, and a Value at Risk backtest with ten methods.
 
@@ -270,7 +271,7 @@ The same quadrature gives reference Greeks. Delta and gamma come from one pass, 
 | Time to a fixed error, not paths per second | More paths do not help if each one tells you less |
 | Precomputed calibration tables | References for 1,497 contracts are too slow to compute per click |
 | One Web Worker, no Wasm threads | Threads need response headers that GitHub Pages cannot set |
-| uPlot for charts | The whole site is about 149 KB compressed, including the engine and calibration tables |
+| uPlot for charts | The whole site is about 152 KB compressed, including the engine and calibration tables |
 
 ## References
 

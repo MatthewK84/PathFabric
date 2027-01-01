@@ -1,64 +1,32 @@
-import { BOX, LEVELS, PATH_COUNTS } from "./calibration";
+import { LEVELS, PATH_COUNTS } from "./calibration";
+import { EXAMPLES } from "./examples";
 import { count, percent } from "./format";
+import { LIMITS } from "./limits";
+import type { NumericKey } from "./limits";
 import { DEFAULTS, FAMILIES, barrierOf, isFamily, strikeOf } from "./params";
 import type { Params } from "./params";
 
-type NumericKey = "spot" | "strikePct" | "volPct" | "ratePct" | "maturity" | "barrierPct";
-
 interface SliderSpec {
-  readonly key: NumericKey;
+  readonly key: Exclude<NumericKey, "seed">;
   readonly label: string;
-  readonly min: number;
-  readonly max: number;
-  readonly step: number;
   readonly show: (params: Params) => string;
 }
 
-const hundred = (value: number): number => Math.round(100 * value);
-
-/** Limits equal the calibration box, so every setting has a calibrated table. */
 const SLIDERS: readonly SliderSpec[] = [
-  { key: "spot", label: "Spot", min: 20, max: 500, step: 1, show: (p) => p.spot.toFixed(0) },
+  { key: "spot", label: "Spot", show: (p) => p.spot.toFixed(0) },
   {
     key: "strikePct",
     label: "Strike, % of spot",
-    min: hundred(BOX.moneyness[0] ?? 0.8),
-    max: hundred(BOX.moneyness[1] ?? 1.5),
-    step: 1,
     show: (p) => `${p.strikePct.toFixed(0)}% (${strikeOf(p).toFixed(2)})`,
   },
   {
     key: "barrierPct",
     label: "Barrier, % above spot or strike",
-    min: hundred((BOX.barrier[0] ?? 1.05) - 1),
-    max: hundred((BOX.barrier[1] ?? 1.8) - 1),
-    step: 1,
     show: (p) => `${p.barrierPct.toFixed(0)}% (${barrierOf(p).toFixed(2)})`,
   },
-  {
-    key: "volPct",
-    label: "Volatility",
-    min: hundred(BOX.vol[0] ?? 0.1),
-    max: hundred(BOX.vol[1] ?? 0.5),
-    step: 1,
-    show: (p) => `${p.volPct.toFixed(0)}%`,
-  },
-  {
-    key: "ratePct",
-    label: "Rate",
-    min: hundred(BOX.rate[0] ?? 0),
-    max: hundred(BOX.rate[1] ?? 0.08),
-    step: 0.25,
-    show: (p) => `${p.ratePct.toFixed(2)}%`,
-  },
-  {
-    key: "maturity",
-    label: "Maturity, years",
-    min: BOX.maturity[0] ?? 0.1,
-    max: BOX.maturity[1] ?? 2,
-    step: 0.05,
-    show: (p) => p.maturity.toFixed(2),
-  },
+  { key: "volPct", label: "Volatility", show: (p) => `${p.volPct.toFixed(0)}%` },
+  { key: "ratePct", label: "Rate", show: (p) => `${p.ratePct.toFixed(2)}%` },
+  { key: "maturity", label: "Maturity, years", show: (p) => p.maturity.toFixed(2) },
 ];
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -70,17 +38,19 @@ function element<K extends keyof HTMLElementTagNameMap>(
 
 /** Owns the input form. Calls `changed` with a fresh `Params` on every edit. */
 export class Controls {
-  private params: Params = DEFAULTS;
+  private readonly point = element("p", { className: "point", hidden: true });
   private readonly refreshers: ((params: Params) => void)[] = [];
 
   constructor(
     form: HTMLFormElement,
+    private params: Params,
     private readonly changed: (params: Params) => void,
   ) {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
     });
     form.append(
+      this.exampleField(),
       this.familyField(),
       ...SLIDERS.map((spec) => this.slider(spec)),
       this.pathsField(),
@@ -95,8 +65,10 @@ export class Controls {
     return this.params;
   }
 
-  private update(change: Partial<Params>): void {
+  private update(change: Partial<Params>, point = ""): void {
     this.params = { ...this.params, ...change };
+    this.point.textContent = point;
+    this.point.hidden = point === "";
     this.refresh();
     this.changed(this.params);
   }
@@ -129,11 +101,28 @@ export class Controls {
     return wrapper;
   }
 
+  /** Buttons that fill in every input and say what to look at. */
+  private exampleField(): HTMLElement {
+    const group = element("fieldset", { className: "group examples" });
+    group.append(element("legend", { textContent: "Examples" }));
+    for (const example of EXAMPLES) {
+      const button = element("button", { type: "button", textContent: example.name });
+      button.addEventListener("click", () => {
+        this.update(example.params, example.point);
+      });
+      group.append(button);
+    }
+    this.point.setAttribute("role", "status");
+    group.append(this.point);
+    return group;
+  }
+
   private familyField(): HTMLElement {
     const select = element("select");
-    select.append(
-      ...FAMILIES.map((f) => new Option(f.label, f.id, false, f.id === DEFAULTS.family)),
-    );
+    select.append(...FAMILIES.map((f) => new Option(f.label, f.id)));
+    this.refreshers.push((params) => {
+      select.value = params.family;
+    });
     select.addEventListener("change", () => {
       if (isFamily(select.value)) {
         this.update({ family: select.value });
@@ -144,10 +133,13 @@ export class Controls {
 
   private slider(spec: SliderSpec): HTMLElement {
     const input = element("input", { type: "range" });
-    input.min = String(spec.min);
-    input.max = String(spec.max);
-    input.step = String(spec.step);
-    input.value = String(DEFAULTS[spec.key]);
+    const limit = LIMITS[spec.key];
+    input.min = String(limit.min);
+    input.max = String(limit.max);
+    input.step = String(limit.step);
+    this.refreshers.push((params) => {
+      input.value = String(params[spec.key]);
+    });
     input.addEventListener("input", () => {
       this.update({ [spec.key]: input.valueAsNumber });
     });
@@ -163,7 +155,9 @@ export class Controls {
   private pathsField(): HTMLElement {
     const input = element("input", { type: "range", min: "0", step: "1" });
     input.max = String(PATH_COUNTS.length - 1);
-    input.value = String(PATH_COUNTS.indexOf(DEFAULTS.paths));
+    this.refreshers.push((params) => {
+      input.value = String(PATH_COUNTS.indexOf(params.paths));
+    });
     input.addEventListener("input", () => {
       this.update({ paths: PATH_COUNTS[input.valueAsNumber] ?? DEFAULTS.paths });
     });
@@ -175,7 +169,9 @@ export class Controls {
     group.append(element("legend", { textContent: "Target coverage" }));
     for (const level of LEVELS) {
       const input = element("input", { type: "radio", name: "level" });
-      input.checked = level === DEFAULTS.level;
+      this.refreshers.push((params) => {
+        input.checked = level === params.level;
+      });
       input.addEventListener("change", () => {
         this.update({ level });
       });
@@ -194,7 +190,10 @@ export class Controls {
       { key: "control", label: "Control variate" },
     ] as const;
     for (const { key, label: text } of switches) {
-      const input = element("input", { type: "checkbox", checked: DEFAULTS[key] });
+      const input = element("input", { type: "checkbox" });
+      this.refreshers.push((params) => {
+        input.checked = params[key];
+      });
       input.addEventListener("change", () => {
         this.update({ [key]: input.checked });
       });
@@ -206,8 +205,14 @@ export class Controls {
   }
 
   private seedField(): HTMLElement {
-    const input = element("input", { type: "number", min: "0", max: "4294967295", step: "1" });
-    input.value = String(DEFAULTS.seed);
+    const input = element("input", { type: "number", min: "0", step: "1" });
+    input.max = String(LIMITS.seed.max);
+    this.refreshers.push((params) => {
+      // Leave the text alone while someone types the same number.
+      if (input.valueAsNumber !== params.seed) {
+        input.value = String(params.seed);
+      }
+    });
     input.addEventListener("input", () => {
       if (input.value !== "" && input.checkValidity()) {
         this.update({ seed: input.valueAsNumber });

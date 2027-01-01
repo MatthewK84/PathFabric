@@ -1,4 +1,4 @@
-import tables from "./calibration.json";
+import tables from "./calibration.json" with { type: "json" };
 import type { Params } from "./params";
 
 /** Path counts to report, with the conformal quantile calibrated for each. */

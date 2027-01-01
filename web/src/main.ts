@@ -7,6 +7,7 @@ import { MIN_PRICE_SHARE } from "./calibration";
 import { Controls } from "./controls";
 import { Dashboard } from "./dashboard";
 import { Engine } from "./engine";
+import { Address, fromQuery } from "./link";
 import { metricsOf, renderMetrics } from "./metrics";
 import type { Params } from "./params";
 import type { RegimePoint, SimulationReport } from "./protocol";
@@ -77,6 +78,10 @@ class Page {
     this.dashboard.drawRegime(points, level);
   }
 
+  say(text: string): void {
+    this.status.textContent = text;
+  }
+
   fail(message: string, retry: () => void): void {
     this.status.textContent = "Simulation failed";
     this.notice.show("critical", `The engine stopped: ${message}.`, retry);
@@ -88,9 +93,11 @@ function start(): void {
   document.documentElement.dataset.theme = light ? "light" : "dark";
 
   const page = new Page();
+  const address = new Address();
   let regimeKey = "";
   const changed = (params: Params): void => {
     page.busy();
+    address.follow(params);
     engine.request(params);
     const key = `${String(params.level)}:${String(params.seed)}`;
     if (key !== regimeKey) {
@@ -98,7 +105,11 @@ function start(): void {
       engine.requestRegime(params.level, params.seed);
     }
   };
-  const controls = new Controls(find("#controls", HTMLFormElement), changed);
+  const controls = new Controls(
+    find("#controls", HTMLFormElement),
+    fromQuery(location.search),
+    changed,
+  );
   const restart = (): void => {
     page.clear();
     regimeKey = "";
@@ -114,7 +125,21 @@ function start(): void {
       page.fail(message.message, restart);
     }
   });
+  find("#share", HTMLButtonElement).addEventListener("click", () => {
+    void share(Address.to(controls.current), page);
+  });
   changed(controls.current);
+}
+
+/** Copy a link to this view, or show it if the clipboard is closed to us. */
+async function share(path: string, page: Page): Promise<void> {
+  const link = new URL(path, location.href).href;
+  try {
+    await navigator.clipboard.writeText(link);
+    page.say("Link copied");
+  } catch {
+    page.say(`Copy this link: ${link}`);
+  }
 }
 
 start();

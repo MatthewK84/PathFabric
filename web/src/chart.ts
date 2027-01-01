@@ -1,4 +1,6 @@
 import uPlot from "uplot";
+import { DataTable, thin } from "./table";
+import type { TableView } from "./table";
 
 /** A vertical marker with a short label. */
 export interface Mark {
@@ -18,6 +20,10 @@ export interface ChartSpec {
   readonly yRange?: uPlot.Range.MinMax;
   readonly xValues?: (value: number) => string;
   readonly yValues?: (value: number) => string;
+}
+
+function plain(value: number): string {
+  return String(Number(value.toPrecision(5)));
 }
 
 /** Read a design token, so charts and page share one palette. */
@@ -50,9 +56,13 @@ export class Chart {
   readonly head: HTMLElement;
   private readonly note: HTMLElement;
   private readonly plot: uPlot;
+  private readonly table: DataTable;
   private marks: readonly Mark[] = [];
 
-  constructor(parent: HTMLElement, spec: ChartSpec) {
+  constructor(
+    parent: HTMLElement,
+    private readonly spec: ChartSpec,
+  ) {
     const panel = document.createElement("section");
     panel.className = "panel";
     this.head = document.createElement("div");
@@ -64,7 +74,8 @@ export class Chart {
     this.note.textContent = spec.description;
     const host = document.createElement("div");
     host.className = "plot";
-    panel.append(this.head, this.note, host);
+    this.table = new DataTable(spec.title);
+    panel.append(this.head, this.note, host, this.table.root);
     parent.append(panel);
     this.plot = new uPlot(this.options(spec), [[], ...spec.series.map(() => [])], host);
     this.plot.root.setAttribute("role", "img");
@@ -72,13 +83,38 @@ export class Chart {
     this.follow(host);
   }
 
-  /** Swap in new data, and optionally new markers and a new caption. */
-  draw(data: uPlot.AlignedData, marks: readonly Mark[] = [], caption?: string): void {
+  /**
+   * Swap in new data, and optionally new markers, a new caption and a table.
+   * Without a table of its own, a chart lists its series.
+   */
+  draw(
+    data: uPlot.AlignedData,
+    marks: readonly Mark[] = [],
+    caption?: string,
+    view: () => TableView = () => this.listSeries(data),
+  ): void {
     this.marks = marks;
     if (caption !== undefined) {
       this.note.textContent = caption;
     }
     this.plot.setData(data);
+    this.table.update(view);
+  }
+
+  private listSeries(data: uPlot.AlignedData): TableView {
+    const { xLabel, xValues = plain, yValues = plain, series } = this.spec;
+    const [x, ...columns] = data;
+    const rows = Array.from(x, (value, i) => [
+      xValues(value),
+      ...columns.map((column) => {
+        const entry = column[i];
+        return entry === undefined || entry === null ? "" : yValues(entry);
+      }),
+    ]);
+    return {
+      head: [xLabel, ...series.map((one) => (typeof one.label === "string" ? one.label : ""))],
+      rows: thin(rows),
+    };
   }
 
   private follow(host: HTMLElement): void {

@@ -1,18 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { Family, Request, initSync, simulate } from "../src/wasm/pathfabric_wasm";
-
-function metric(page: Page, label: string): Locator {
-  const cell = page
-    .locator(".metrics > div")
-    .filter({ has: page.getByText(label, { exact: true }) });
-  return cell.locator(".value");
-}
-
-async function settle(page: Page): Promise<void> {
-  await expect(page.locator("main")).toHaveAttribute("aria-busy", "false");
-}
+import { ends, metric, open, settle } from "./page";
 
 async function slide(page: Page, label: string, value: number): Promise<void> {
   await page.getByRole("slider", { name: label }).fill(String(value));
@@ -69,8 +59,7 @@ test("every payoff and method renders without errors", async ({ page }) => {
       problems.push(message.text());
     }
   });
-  await page.goto("/");
-  await settle(page);
+  await open(page);
   const payoffs = await page.getByLabel("Payoff", { exact: true }).locator("option").all();
   expect(payoffs).toHaveLength(5);
   for (const option of payoffs) {
@@ -89,8 +78,7 @@ test("every payoff and method renders without errors", async ({ page }) => {
 });
 
 test("a seed reproduces its result and a new seed changes it", async ({ page }) => {
-  await page.goto("/");
-  await settle(page);
+  await open(page);
   const price = metric(page, "Estimated price");
   const first = await price.innerText();
   await page.getByLabel("Random seed").fill("8");
@@ -100,14 +88,11 @@ test("a seed reproduces its result and a new seed changes it", async ({ page }) 
 });
 
 test("the control variate narrows an arithmetic Asian interval", async ({ page }) => {
-  await page.goto("/");
-  await settle(page);
+  await open(page);
   await page.getByLabel("Payoff", { exact: true }).selectOption("asian_arithmetic_call");
   await settle(page);
   const width = async (): Promise<number> => {
-    const [low = Number.NaN, high = Number.NaN] = (await metric(page, "Conformal 90%").innerText())
-      .split(" to ")
-      .map(Number);
+    const [low, high] = await ends(page, "Conformal 90%");
     return high - low;
   };
   const narrow = await width();
@@ -116,8 +101,7 @@ test("the control variate narrows an arithmetic Asian interval", async ({ page }
 });
 
 test("the page names the contracts used for calibration", async ({ page }) => {
-  await page.goto("/");
-  await settle(page);
+  await open(page);
   const caption = page.locator(".panel p").first();
   await expect(caption).toContainText("barrier 1 to 2 standard deviations away");
   await slide(page, "Barrier, % above spot or strike", 80);
@@ -128,22 +112,20 @@ test("the page names the contracts used for calibration", async ({ page }) => {
 });
 
 test("each Greek shows a calibrated interval around its value", async ({ page }) => {
-  await page.goto("/");
-  await settle(page);
+  await open(page);
   for (const name of ["Delta", "Gamma", "Vega, per 1.00 of vol"]) {
     const cell = page.locator(".metrics > div").filter({ hasText: name });
     const value = Number(await cell.locator(".value").innerText());
     const note = await cell.locator(".note").innerText();
-    const ends = /^90%: (-?[\d.]+) to (-?[\d.]+)$/.exec(note);
-    expect(ends, note).not.toBeNull();
-    expect(Number(ends?.[1])).toBeLessThan(value);
-    expect(Number(ends?.[2])).toBeGreaterThan(value);
+    const match = /^90%: (-?[\d.]+) to (-?[\d.]+)$/.exec(note);
+    expect(match, note).not.toBeNull();
+    expect(Number(match?.[1])).toBeLessThan(value);
+    expect(Number(match?.[2])).toBeGreaterThan(value);
   }
 });
 
 test("nearly worthless contracts drop the coverage claim", async ({ page }) => {
-  await page.goto("/");
-  await settle(page);
+  await open(page);
   await page.getByLabel("Payoff", { exact: true }).selectOption("european_call");
   await slide(page, "Volatility", 10);
   await slide(page, "Maturity, years", 0.1);
@@ -164,8 +146,7 @@ test("a missing engine shows an error with a retry", async ({ page }) => {
 for (const width of [360, 768, 1280]) {
   test(`no sideways scroll at ${String(width)}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/");
-    await settle(page);
+    await open(page);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
