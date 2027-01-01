@@ -1,6 +1,6 @@
 # Research notes: when is conformal prediction worth it?
 
-PathFabric began as a project on conformal prediction. These notes keep that work, with its failures.
+PathFabric began as a project on conformal prediction. These notes keep that work, with its failures. [article.md](article.md) is the short version.
 
 **Short answer:** improve the estimator or the model first. Then use conformal prediction to correct the error that is left.
 

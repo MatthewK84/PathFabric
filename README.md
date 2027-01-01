@@ -99,7 +99,7 @@ Each estimate comes with a standard error. This table compares 90% intervals bui
 | 2,048 | 89.2% | 86.9% | 90.0% | 87.2% |
 | 8,192 | 89.7% | 86.4% | 90.1% | 87.5% |
 
-Conformal prediction is worth its cost for short runs and barrier Greeks, and adds little elsewhere. [docs/research.md](docs/research.md) has the evidence, including a market risk backtest on euro and oil prices where it barely helped.
+Conformal prediction is worth its cost for short runs and barrier Greeks, and adds little elsewhere. [**Fix the estimator first**](docs/article.md) tells the story in five minutes. [docs/research.md](docs/research.md) has the evidence, including a market risk backtest on euro and oil prices where it barely helped.
 
 ## Roadmap
 
