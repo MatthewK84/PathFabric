@@ -42,6 +42,8 @@ bits. Rounding them costs one small adder.
 
 ## Blocks
 
+[vhdl-walkthrough.md](vhdl-walkthrough.md) follows one real random number through these files.
+
 | File | Job | Clocks |
 |---|---|---|
 | `random.vhd` | 32 random bits from shifts and exclusive ors | 1 |

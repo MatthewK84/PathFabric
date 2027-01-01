@@ -86,7 +86,7 @@ The FPGA design prices arithmetic Asian calls with the same control variate, in 
 
 The board also ran for 30 minutes and 3,350 pricings without one wrong bit, using 44% of the chip's multipliers. [docs/board-results.md](docs/board-results.md) has every measurement.
 
-**The laptop wins on time, and the FPGA on energy.** The laptop's Core i7-1255U is about 1.6 times faster with every thread busy, and the board needs 4.6 times less energy than that processor alone. Loading the contract is left out. Over the board's USB debug cable it would cost more energy than the saving, so a real system needs a faster link. [docs/energy-results.md](docs/energy-results.md) has the measurements and their limits. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
+**The laptop wins on time, and the FPGA on energy.** The laptop's Core i7-1255U is about 1.6 times faster with every thread busy, and the board needs 4.6 times less energy than that processor alone. Loading the contract is left out. Over the board's USB debug cable it would cost more energy than the saving, so a real system needs a faster link. [docs/energy-results.md](docs/energy-results.md) has the measurements and their limits. [docs/hardware.md](docs/hardware.md) explains the design, [docs/vhdl-walkthrough.md](docs/vhdl-walkthrough.md) walks through the code, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
 
 ### Can you trust the error bar?
 
