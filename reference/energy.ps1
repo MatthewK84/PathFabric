@@ -9,10 +9,12 @@ From the repository folder, in a Command Prompt:
   powershell -ExecutionPolicy Bypass -File reference\energy.ps1 run
 
 check  builds the engine and tries every reading for a few seconds.
-run    takes about 21 minutes on battery. It measures the laptop idle, pricing
+run    takes about 50 minutes on battery. It measures the laptop idle, pricing
        on one thread, and pricing on every thread, three times each.
 
-The battery reports the power of the whole laptop, screen included. Windows 11
+The battery reports the power of the whole laptop, screen included. Many report
+only once a minute or so, which is why each phase is several minutes long, and
+why the battery figures from a check mean little. Windows 11
 may also report the processor's own power, which is recorded when it does.
 
 Both steps write energy-results.zip. It holds no computer or user name.
@@ -22,8 +24,8 @@ param(
   [ValidateSet('check', 'run')]
   [string]$Step,
   # Seconds left out at the start of each phase, while the readings settle.
-  [ValidateRange(1, 600)][int]$Settle = 45,
-  [ValidateRange(5, 3600)][int]$Measure = 90,
+  [ValidateRange(1, 600)][int]$Settle = 90,
+  [ValidateRange(5, 3600)][int]$Measure = 240,
   [ValidateRange(1, 20)][int]$Rounds = 3
 )
 
@@ -145,6 +147,20 @@ function Read-Phase([string]$Phase, [int]$Round, [int]$Seconds) {
   return $readings
 }
 
+# Watts from the energy that left the battery. The reading moves in steps, so
+# this counts from the first step to the last, and not between steps.
+function Get-Drain($Readings) {
+  $steps = @()
+  $before = $Readings[0].Left
+  foreach ($reading in $Readings) {
+    if ($null -eq $reading.Left) { return $null }
+    if ($reading.Left -ne $before) { $steps += $reading }
+    $before = $reading.Left
+  }
+  if ($steps.Count -lt 2) { return $null }
+  return 3600 * ($steps[0].Left - $steps[-1].Left) / ($steps[-1].At - $steps[0].At)
+}
+
 function Start-Load([string]$Engine, [int]$Count, [string]$Output) {
   $env:RAYON_NUM_THREADS = "$Count"
   # A little longer than the readings, so that the last one is under load.
@@ -176,16 +192,10 @@ function Measure-Phase([string]$Engine, $Phase, [int]$Round) {
   } finally {
     if ($load -and -not $load.HasExited) { $load.Kill() }
   }
-  $first = $readings[0]
-  $last = $readings[-1]
-  $drained = $null
-  if ($null -ne $first.Left -and $last.At -gt $first.At) {
-    $drained = 3600 * ($first.Left - $last.Left) / ($last.At - $first.At)
-  }
   return @{
     Name = $Phase.Name
     Laptop = Get-Mean ($readings | ForEach-Object { $_.Watts })
-    Drained = $drained
+    Drained = Get-Drain $readings
     Package = Get-Mean ($readings | ForEach-Object { $_.Package })
     Milliseconds = if ($done) { 1000 * $done.Seconds / $done.Prices } else { $null }
     Error = if ($done) { $done.Error } else { $null }

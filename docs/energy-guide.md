@@ -1,7 +1,7 @@
 # Measure energy per price on a Windows laptop
 
 The FPGA board spends 4.9 mJ on one price, [as measured](board-results.md). This test finds the same
-figure for the Rust engine on a laptop. It takes about 21 minutes, on battery.
+figure for the Rust engine on a laptop. It takes about 50 minutes, on battery.
 
 ## Before you start
 
@@ -38,7 +38,8 @@ powershell -ExecutionPolicy Bypass -File reference\energy.ps1 check
 ```
 
 It builds the engine and takes a few readings, which needs about three minutes the first time. It
-should end with `The check step passed.` A line that starts with `NOT READY` says what to fix.
+should end with `The check step passed.` A line that starts with `NOT READY` says what to fix. Ignore
+the battery figures here: most batteries update too slowly for such a short test.
 
 ## 4. Run
 
@@ -56,7 +57,8 @@ is busy, which is normal. The results are in `C:\pathfabric-energy\energy-result
 ## What it measures
 
 Each of three rounds has three phases: idle, pricing on one thread, and pricing on every thread. Every
-phase runs for 45 seconds to settle and is then measured for 90.
+phase runs for 90 seconds to settle and is then measured for four minutes. The phases are long because
+a battery may update its reading only once a minute.
 
 | Column | Meaning |
 |---|---|
