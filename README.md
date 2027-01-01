@@ -13,8 +13,9 @@ This project recalibrates it with conformal prediction, then measures the result
 
 1. **The obvious approach targets the wrong number.** Calibrating on repeated simulations predicts the next simulation, not the true price. Calibrating across contracts with known prices fixes that.
 2. **Coverage then lands on target for every kind of contract.** Each payoff is calibrated in three groups, by how unlikely its payoff is. Across 240 settings, coverage ranges from 87% to 94% against a target of 90%.
-3. **The standard interval is often good enough.** It fails mainly for unlikely payoffs at low path counts, where coverage falls as low as 63%. By about 2,000 paths, it averages 89%.
-4. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
+3. **Simpler fixes work once runs are larger.** A skewness correction nearly matches conformal from 512 paths, with no calibration.
+4. **The standard interval is often good enough.** It fails mainly for unlikely payoffs at low path counts, where coverage falls as low as 63%. By about 2,000 paths, it averages 89%.
+5. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
 
 ## Results
 
@@ -39,6 +40,28 @@ Every group is within three standard errors of 90%. Groups describe the event th
 **Other splits still miss.** Calibrating on one feature does not guarantee coverage on another. The worst case found is expensive barrier options, worth over 10% of spot. With a control variate and 8,192 paths, conformal covers 79% of them and the normal interval covers 88%.
 
 [docs/coverage.md](docs/coverage.md) lists every group. `docs/coverage.json` adds splits by price, strike distance, maturity and barrier distance.
+
+### Conformal against simpler fixes
+
+Conformal needs a table computed in advance. These methods do not. All five saw the same 1,500 contracts per payoff, under four variance-reduction settings.
+
+Coverage for **unlikely payoffs**, the hardest group, against a target of 90%:
+
+| Method | 128 paths | 512 paths | 2,048 paths | Time per interval at 2,048 paths |
+|---|---|---|---|---|
+| Normal | 76.3% | 84.4% | 88.5% | 3 µs |
+| Student t | 76.5% | 84.5% | 88.5% | 3 µs |
+| Skewness-corrected | 81.3% | 87.9% | 90.1% | 5 µs |
+| Bootstrap t | 83.2% | 88.7% | 90.3% | 7,000 µs |
+| **Conformal** | **91.0%** | **90.7%** | **89.9%** | under 1 µs |
+
+- **Conformal wins at 128 paths.** Nothing else reaches the target for unlikely payoffs. Its intervals are also 1.8 times as wide as the normal ones there.
+- **The skewness correction nearly ties from 512 paths.** It needs no table, so it is the better default when contracts fall outside the calibrated range.
+- **Everything ties by about 2,000 paths.** The normal interval is then good enough for most uses.
+- **Student t does not help.** The problem is skewness, not an uncertain variance.
+- **The bootstrap is slow for what it adds.** It also gives no finite interval for 5% of unlikely payoffs at 128 paths.
+
+The hardest case for the simpler methods is an arithmetic Asian call with a control variate. At 128 paths, they cover 65% to 70% of unlikely payoffs, and conformal covers 92%. [docs/intervals.md](docs/intervals.md) has the full comparison.
 
 ### What steering fixed
 
@@ -82,7 +105,7 @@ python3 reference/benchmark.py
 - **Payoffs:** European call and put, arithmetic and geometric Asian calls, up-and-out call.
 - **Variance reduction:** antithetic pairs and control variates.
 - **Greeks:** delta, gamma and vega, each with a standard error.
-- **Intervals:** split conformal for prices and outcomes, and a recency-weighted version for drifting data.
+- **Intervals:** split conformal for prices and outcomes, a recency-weighted version for drifting data, and skewness, Student t and bootstrap corrections that need no calibration.
 - **Reproducible:** one seed gives the same result at any thread count.
 
 ## Use the library
@@ -138,12 +161,13 @@ npm run wasm
 npm run dev
 ```
 
-Rebuild the calibration tables and coverage report after any change to the engine. This takes about 12 minutes on two cores. The tests fail if the committed tables no longer match the engine.
+Rebuild the calibration tables and coverage report after any change to the engine. This takes about 20 minutes on two cores. The tests fail if the committed tables no longer match the engine.
 
 ```sh
 cargo run --release --bin calibrate -- web/src/calibration.json docs/coverage.json docs/coverage.md
 pip install -r reference/requirements-dev.txt
 python3 reference/plot_coverage.py
+cargo run --release --bin compare -- docs/intervals.json docs/intervals.md
 ```
 
 ## Deploy your own copy
@@ -234,6 +258,7 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 - Broadie, Glasserman and Kou (1997), *A continuity correction for discrete barrier options*.
 - Carverhill and Clewlow (1990), *Flexible convolution*.
 - Glasserman (2003), *Monte Carlo Methods in Financial Engineering*.
+- Hall (1992), *On the removal of skewness by transformation*. Source of the skewness correction.
 - Vovk, Gammerman and Shafer (2005), *Algorithmic Learning in a Random World*. Source of group-conditional conformal prediction.
 
 ## License

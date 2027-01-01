@@ -3,6 +3,7 @@
 use crate::analytic::norm_quantile;
 use crate::error::{EngineError, in_range};
 use crate::estimator::Estimator;
+use crate::intervals::Sample;
 use crate::market::{Contract, Market, SimConfig};
 use crate::numeric::{Moments, count};
 use crate::parallel::{CHUNK_UNITS, map_chunks};
@@ -76,11 +77,16 @@ pub struct Outcomes {
     pub payoff: Vec<f64>,
 }
 
-fn chunk_moments(estimator: &Estimator, config: &SimConfig) -> Vec<Moments> {
+/// Simulate every unit, folding each chunk's observations into one value.
+fn fold_units<T, F>(estimator: &Estimator, config: &SimConfig, add: F) -> Vec<T>
+where
+    T: Default + Send,
+    F: Fn(&mut T, (f64, f64)) + Sync + Send,
+{
     map_chunks(config.units(), |chunk, units| {
         let mut rng = stream(config.seed, Purpose::Price, chunk);
         let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
-        let mut moments = Moments::default();
+        let mut total = T::default();
         for _ in 0..units {
             fill_normals(&mut rng, &mut normals);
             let (mut y, mut x) = estimator.observe(&normals, 1.0);
@@ -89,10 +95,35 @@ fn chunk_moments(estimator: &Estimator, config: &SimConfig) -> Vec<Moments> {
                 y = f64::midpoint(y, y_mirror);
                 x = f64::midpoint(x, x_mirror);
             }
-            moments.push(y, x);
+            add(&mut total, (y, x));
         }
-        moments
+        total
     })
+}
+
+fn chunk_moments(estimator: &Estimator, config: &SimConfig) -> Vec<Moments> {
+    fold_units(estimator, config, |moments: &mut Moments, (y, x)| moments.push(y, x))
+}
+
+/// Run the same simulation as [`price`], but keep every unit's contribution.
+///
+/// # Errors
+/// Returns [`EngineError`] for the same inputs as [`price`].
+pub fn sample(
+    market: &Market,
+    contract: &Contract,
+    config: &SimConfig,
+) -> Result<Sample, EngineError> {
+    let estimator = Estimator::new(market, contract, config)?;
+    let chunks = fold_units(&estimator, config, |rows: &mut Vec<(f64, f64)>, row| rows.push(row));
+    let rows: Vec<(f64, f64)> = chunks.into_iter().flatten().collect();
+    let mut moments = Moments::default();
+    for (y, x) in &rows {
+        moments.push(*y, *x);
+    }
+    let (price, std_error) = estimator.summarize(&moments);
+    let values = rows.into_iter().map(|row| estimator.contribution(&moments, row)).collect();
+    Ok(Sample::new(values, price, std_error, config.seed))
 }
 
 /// Price a contract.

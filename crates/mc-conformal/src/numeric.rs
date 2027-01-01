@@ -64,13 +64,19 @@ impl Moments {
         (self.mean_y, standard_error(self.yy, self.n, 1.0))
     }
 
+    /// Least-squares slope of `y` on the control, when the control varies.
+    #[must_use]
+    pub(crate) fn slope(&self) -> Option<f64> {
+        let varies = self.xx > f64::EPSILON * self.mean_x * self.mean_x * self.n;
+        varies.then(|| self.xy / self.xx)
+    }
+
     /// Regression-adjusted mean and standard error, given the control mean.
     #[must_use]
     pub(crate) fn controlled(&self, control_mean: f64) -> (f64, f64) {
-        if self.xx <= f64::EPSILON * self.mean_x * self.mean_x * self.n {
+        let Some(beta) = self.slope() else {
             return self.plain();
-        }
-        let beta = self.xy / self.xx;
+        };
         let residual = (self.yy - beta * self.xy).max(0.0);
         let mean = self.mean_y - beta * (self.mean_x - control_mean);
         (mean, standard_error(residual, self.n, 2.0))

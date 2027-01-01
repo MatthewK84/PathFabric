@@ -15,6 +15,7 @@ pub(crate) enum Purpose {
     Outcomes,
     SamplePaths,
     Contracts,
+    Bootstrap,
 }
 
 impl Purpose {
@@ -25,6 +26,7 @@ impl Purpose {
             Self::Outcomes => 3,
             Self::SamplePaths => 4,
             Self::Contracts => 5,
+            Self::Bootstrap => 6,
         }
     }
 }

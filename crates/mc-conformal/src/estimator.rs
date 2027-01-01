@@ -133,6 +133,13 @@ impl Estimator {
         }
     }
 
+    /// Contribution of one observation to the price, once the run is complete.
+    pub(crate) fn contribution(&self, moments: &Moments, (y, x): (f64, f64)) -> f64 {
+        let adjust =
+            self.control_mean.map_or(0.0, |mean| moments.slope().unwrap_or(0.0) * (x - mean));
+        self.known + y - adjust
+    }
+
     /// Price and standard error from the accumulated observations.
     pub(crate) fn summarize(&self, moments: &Moments) -> (f64, f64) {
         let (mean, std_error) =

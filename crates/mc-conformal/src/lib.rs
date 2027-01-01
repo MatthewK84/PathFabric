@@ -29,6 +29,7 @@ mod error;
 mod estimator;
 pub mod experiments;
 mod greeks;
+pub mod intervals;
 mod market;
 mod numeric;
 mod parallel;
@@ -38,7 +39,8 @@ mod rng;
 pub mod tables;
 
 pub use engine::{
-    Estimate, Interval, Outcomes, expected_shortfall, outcomes, price, price_series, sample_paths,
+    Estimate, Interval, Outcomes, expected_shortfall, outcomes, price, price_series, sample,
+    sample_paths,
 };
 pub use error::EngineError;
 pub use greeks::{Greeks, Measured, greeks};

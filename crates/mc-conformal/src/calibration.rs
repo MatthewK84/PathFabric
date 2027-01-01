@@ -7,8 +7,9 @@
 
 use rand::{Rng, RngExt};
 
-use crate::engine::{Estimate, price_series};
+use crate::engine::{Estimate, price_series, sample};
 use crate::error::EngineError;
+use crate::intervals::Sample;
 use crate::market::{Contract, Market, Payoff, SimConfig};
 use crate::reference::reference_price;
 use crate::rng::{Purpose, stream};
@@ -203,6 +204,15 @@ impl Draw {
     #[must_use]
     pub fn rarity(&self) -> Rarity {
         Rarity::of(&self.market, &self.contract)
+    }
+
+    /// Run the contract once and keep every unit, replacing the seed in
+    /// `config`.
+    ///
+    /// # Errors
+    /// Returns [`EngineError`] when `config` is invalid.
+    pub fn sample(&self, config: &SimConfig) -> Result<Sample, EngineError> {
+        sample(&self.market, &self.contract, &SimConfig { seed: self.seed, ..*config })
     }
 
     /// Price the contract at each checkpoint, replacing the seed in `config`.
