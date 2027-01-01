@@ -122,6 +122,23 @@ pub fn price(
     Ok(summarize(market, &estimator, &total, config.paths))
 }
 
+/// Slope of the payoff on its control variate, fitted from one simulation.
+///
+/// # Errors
+/// Returns [`EngineError`] for the same inputs as [`price`].
+pub(crate) fn control_slope(
+    market: &Market,
+    contract: &Contract,
+    config: &SimConfig,
+) -> Result<f64, EngineError> {
+    let estimator = Estimator::new(market, contract, config)?;
+    let total = chunk_moments(&estimator, config)
+        .into_iter()
+        .fold(PriceMoments::default(), PriceMoments::merge);
+    let ([[slope]], _) = total.slopes();
+    Ok(slope)
+}
+
 /// Price a contract at a series of growing path counts from one simulation.
 ///
 /// Each checkpoint equals what [`price`] returns for that path count.

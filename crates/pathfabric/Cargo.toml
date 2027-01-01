@@ -1,6 +1,6 @@
 [package]
 name = "pathfabric"
-description = "Monte Carlo option pricing with variance reduction, Greeks and conformal intervals"
+description = "Monte Carlo option pricing with variance reduction, Greeks and a bit-exact model of an FPGA pricer"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

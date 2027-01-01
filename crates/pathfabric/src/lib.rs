@@ -30,6 +30,7 @@ mod error;
 mod estimator;
 pub mod experiments;
 mod greeks;
+pub mod hardware;
 pub mod history;
 pub mod hypothesis;
 pub mod intervals;

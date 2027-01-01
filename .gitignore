@@ -9,3 +9,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 /data/brent.csv
+/hw/vivado/out
+.Xil
+*.jou

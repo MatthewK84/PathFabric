@@ -6,7 +6,7 @@
 
 Exotic option pricing in Rust, built around one question: **how little computing does a trustworthy price need?**
 
-Most speed claims count paths per second. This project counts the time to reach a fixed pricing error, and every payoff has a reference price with no sampling noise. The next step is the same pricer in VHDL on an FPGA. [The roadmap](#roadmap) shows what is built and what is planned.
+Most speed claims count paths per second. This project counts the time to reach a fixed pricing error, and every payoff has a reference price with no sampling noise. The same pricer now exists in VHDL for an FPGA, where it matches the Rust model bit for bit in simulation. [The roadmap](#roadmap) shows what is built and what is planned.
 
 [![Demo: a price estimate narrowing as paths are added, with Greeks and simulated paths](docs/demo.png)](https://matthewk84.github.io/PathFabric/)
 
@@ -16,7 +16,8 @@ Most speed claims count paths per second. This project counts the time to reach 
 2. **It reaches the same accuracy 38 times sooner than QuantLib.** The same call takes 31 ms on one thread, against 1,199 ms. QuantLib solves a more general problem, which costs it time.
 3. **Far barriers break plain Monte Carlo.** For the farthest barriers, standard 90% intervals held the true price only 31% of the time at 512 paths. Steering paths toward the barrier raised that to 88%.
 4. **Barrier Greeks can be 3 to 37 times cheaper.** That is the gain at equal run time over this engine's first version.
-5. **The usual error bar is fine for longer runs.** By about 2,000 paths, a 90% interval covers the true price 89% of the time. Shorter runs need more care, which the [research notes](docs/research.md) measure.
+5. **A correct price needs few bits.** Keeping 14 fraction bits of each price moves the result by under 0.0001 on a $100 spot. Random draws and log prices need only 8.
+6. **The usual error bar is fine for longer runs.** By about 2,000 paths, a 90% interval covers the true price 89% of the time. Shorter runs need more care, which the [research notes](docs/research.md) measure.
 
 ## Results
 
@@ -69,6 +70,14 @@ Greeks for barrier options used to be lost in noise. At the demo's settings, the
 
 These figures use 8,192 paths and a barrier 30% above spot. Across five test contracts, gains at equal run time ranged from 3x to 37x. The smallest was for delta when the barrier is very close. [The method](#greeks) is below.
 
+### From Rust to hardware
+
+![Largest price change from rounding each stage, against the number of bits kept](docs/bits.png)
+
+The FPGA design prices arithmetic Asian calls with the same control variate, in integers only. A fixed-point Rust model sets the width of every number and supplies the tests. The VHDL returns the same integers on all 25 test contracts.
+
+**This is simulated, not measured.** With eight pipelines at 125 MHz, the benchmark contract should take 2.5 ms, against 31 ms for the Rust engine on one thread. The board has not confirmed the clock speed yet. [docs/hardware.md](docs/hardware.md) explains the design and how to run it.
+
 ### Can you trust the error bar?
 
 Each estimate comes with a standard error. This table compares 90% intervals built from it with conformal intervals, which are recalibrated on contracts with known prices. Each payoff was tested on 6,000 new contracts.
@@ -89,11 +98,12 @@ Conformal prediction is worth its cost for short runs and barrier Greeks, and ad
 | Rust engine, variance reduction, Greeks and reference prices | Done |
 | Browser demo and benchmarks against NumPy and QuantLib | Done |
 | [Faster Rust engine](https://github.com/MatthewK84/PathFabric/issues/8), as a fair rival for hardware | Planned |
-| Fixed-point Rust model, showing how many bits a correct price needs | Planned |
-| VHDL pricer that matches the fixed-point model bit for bit | Planned |
-| Time and energy per price on a Zybo Z7-20 board | Planned |
+| [Fixed-point Rust model](docs/hardware.md#how-many-bits), showing how many bits a correct price needs | Done |
+| [VHDL pricer](docs/hardware.md) that matches the fixed-point model bit for bit | Done in simulation |
+| [Vivado build](https://github.com/MatthewK84/PathFabric/issues/22) for a Zybo Z7-20 board | Scripts written, not yet run |
+| [Board run](https://github.com/MatthewK84/PathFabric/issues/23), then [time and energy per price](https://github.com/MatthewK84/PathFabric/issues/24) | Planned |
 
-The hardware may not win on speed. The results will be published either way.
+A CPU using all its cores may still win. The results will be published either way.
 
 ## Features
 
@@ -102,6 +112,7 @@ The hardware may not win on speed. The results will be published either way.
 - **Greeks:** delta, gamma and vega, each with a standard error.
 - **Reference values:** closed forms and deterministic quadrature for every payoff.
 - **Reproducible:** one seed gives the same result at any thread count.
+- **FPGA design:** VHDL for one product, a bit-exact Rust model and tests that compare them.
 - **Research tools:** conformal, bootstrap and skewness-corrected intervals, and a Value at Risk backtest with ten methods.
 
 ## Use the library
@@ -148,6 +159,7 @@ You need Rust 1.97 or later. The demo also needs Node 22, the `wasm32-unknown-un
 ```sh
 cargo test --workspace --release
 cargo bench
+hw/sim/run.sh   # needs GHDL
 
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --locked --version 0.2.132
@@ -227,7 +239,7 @@ The same quadrature gives reference Greeks. Delta and gamma come from one pass, 
 - **Monitoring is discrete.** Asian averages and barriers use path steps only.
 - **The market is simple.** One asset, constant rate and volatility, no dividends.
 - **Error bars have limits too.** [docs/research.md](docs/research.md#limitations) lists where intervals fail.
-- **The hardware does not exist yet.** Nothing here has run on an FPGA.
+- **The hardware is only simulated.** Nothing here has run on an FPGA yet. It prices one product, the arithmetic Asian call.
 
 ## Design decisions
 
