@@ -77,7 +77,7 @@ def test_pricing_releases_the_interpreter_lock() -> None:
     finished = threading.Event()
 
     def work() -> None:
-        pf.price(MARKET, BARRIER, pf.Simulation(paths=1_000_000, seed=1))
+        pf.price(MARKET, BARRIER, pf.Simulation(paths=3_000_000, seed=1))
         finished.set()
 
     thread = threading.Thread(target=work)
@@ -86,7 +86,8 @@ def test_pricing_releases_the_interpreter_lock() -> None:
     while not finished.wait(0.001):
         turns += 1
     thread.join()
-    assert turns > 20
+    # Windows waits about 16 ms at a time. A held lock would allow one turn.
+    assert turns > 3
 
 
 def test_objects_describe_themselves() -> None:
