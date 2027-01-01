@@ -26,8 +26,8 @@ test("Wasm matches the native golden values", async () => {
   request.control = true;
   const report = simulate(request, Uint32Array.of(8192), Float64Array.of(1.7));
   // The same constants are pinned in crates/mc-conformal/tests/golden.rs.
-  expect(report.series[0]).toBeCloseTo(3.7969618154, 9);
-  expect(report.series[1]).toBeCloseTo(0.0722572911, 9);
+  expect(report.series[0]).toBeCloseTo(3.78684153, 9);
+  expect(report.series[1]).toBeCloseTo(0.0593021531, 9);
   expect(report.reference).toBeCloseTo(3.8218857565, 8);
 });
 

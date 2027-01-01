@@ -19,8 +19,8 @@ fn native_results_match_pinned_values() -> Result<(), EngineError> {
     };
     let estimate = price(&market, &contract, &config)?;
     let reference = reference_price(&market, &contract, 50)?;
-    assert!((estimate.price - 3.796_961_815_4).abs() < 1e-9, "{estimate:?}");
-    assert!((estimate.std_error - 0.072_257_291_1).abs() < 1e-9, "{estimate:?}");
+    assert!((estimate.price - 3.786_841_530_0).abs() < 1e-9, "{estimate:?}");
+    assert!((estimate.std_error - 0.059_302_153_1).abs() < 1e-9, "{estimate:?}");
     assert!((reference - 3.821_885_756_5).abs() < 1e-9, "{reference}");
     Ok(())
 }

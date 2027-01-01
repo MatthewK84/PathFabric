@@ -21,6 +21,7 @@
 //! ```
 
 pub mod analytic;
+mod barrier;
 pub mod calibration;
 pub mod conformal;
 mod engine;

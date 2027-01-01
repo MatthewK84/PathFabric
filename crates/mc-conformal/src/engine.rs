@@ -148,8 +148,7 @@ pub fn price_series(
 }
 
 fn summarize(market: &Market, estimator: &Estimator, moments: &Moments, paths: u32) -> Estimate {
-    let (price, std_error) =
-        estimator.control_mean().map_or_else(|| moments.plain(), |mean| moments.controlled(mean));
+    let (price, std_error) = estimator.summarize(moments);
     let floor = FLOOR_AT_ONE_PATH * market.spot / f64::from(paths).sqrt();
     Estimate { price, std_error, paths, score_scale: std_error + floor }
 }

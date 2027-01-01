@@ -4,7 +4,7 @@
 
 **[Open the live demo](https://matthewk84.github.io/mc-conformal-options/)**. It runs in your browser, with no server.
 
-A Monte Carlo price comes with an error bar. At 128 paths, the standard 90% error bar covered the true price about 83% of the time, and 64% for the hardest barrier options.
+A Monte Carlo price comes with an error bar. At 128 paths, the standard 90% error bar covered the true price only about 83% of the time.
 This project recalibrates it with conformal prediction, then measures the result on contracts it has never seen.
 
 [![Demo: a price estimate narrowing as paths are added, with conformal and normal intervals](docs/demo.png)](https://matthewk84.github.io/mc-conformal-options/)
@@ -14,7 +14,7 @@ This project recalibrates it with conformal prediction, then measures the result
 1. **The obvious approach targets the wrong number.** Calibrating on repeated simulations predicts the next simulation, not the true price. Calibrating across contracts with known prices fixes that.
 2. **Average coverage then lands on target.** Across 80 settings, it ranges from 87.7% to 91.8% against a target of 90%.
 3. **The standard interval is often good enough.** For most payoffs it catches up by about 2,000 paths.
-4. **Averages hide a failure.** Both intervals miss badly when a barrier is far away and the control variate is on. [Issue 2](https://github.com/MatthewK84/mc-conformal-options/issues/2) tracks the fix.
+4. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
 
 ## Results
 
@@ -24,10 +24,10 @@ Each setting was calibrated on 999 random contracts, then tested on 2,000 new on
 
 | Setting | Paths | Conformal coverage | Normal coverage | Conformal width / normal width |
 |---|---|---|---|---|
-| Barrier with control variate | 128 | 89.3% | 64.2% | 2.95 |
-| Barrier with control variate | 512 | 89.4% | 72.2% | 1.29 |
-| Barrier with control variate | 2,048 | 90.1% | 78.7% | 1.05 |
-| Barrier with control variate | 8,192 | 91.0% | 80.9% | 1.04 |
+| Barrier with control variate | 128 | 90.5% | 87.6% | 0.99 |
+| Barrier with control variate | 512 | 90.2% | 88.7% | 0.93 |
+| Barrier with control variate | 2,048 | 90.5% | 89.2% | 0.93 |
+| Barrier with control variate | 8,192 | 89.8% | 89.5% | 0.88 |
 | All other settings | 128 | 90.0% | 82.8% | 1.22 |
 | All other settings | 512 | 89.7% | 87.7% | 1.02 |
 | All other settings | 2,048 | 90.0% | 89.7% | 0.98 |
@@ -35,17 +35,19 @@ Each setting was calibrated on 999 random contracts, then tested on 2,000 new on
 
 [docs/coverage.md](docs/coverage.md) lists every setting.
 
-### Where coverage fails
+### What steering fixed
 
-The barrier rows above average over very different contracts. This table splits them by how far the barrier sits from the larger of spot and strike. Distance is measured in standard deviations of the log price at expiry. The test used 6,000 new contracts.
+A far barrier is rarely hit. Plain runs often saw no knock-out, reported almost no error, and missed the true price. The engine now steers paths toward the barrier and reweights them.
 
-| Barrier distance | Contracts | Conformal, 512 paths | Normal, 512 paths | Conformal, 8,192 paths | Normal, 8,192 paths |
+This table compares both versions on 6,000 new contracts at 512 paths. Distance runs from the larger of spot and strike to the barrier, in standard deviations of the log price at expiry.
+
+| Barrier distance | Contracts | Normal coverage, before | Normal coverage, after | Conformal coverage, before | Conformal coverage, after |
 |---|---|---|---|---|---|
-| Under 1 | 2,463 | 95.8% | 88.7% | 91.8% | 89.7% |
-| 1 to 2 | 2,058 | 91.0% | 82.3% | 90.2% | 88.6% |
-| **Over 2** | **1,479** | **79.9%** | **30.8%** | **87.0%** | **50.0%** |
+| Under 1 | 2,463 | 88.7% | 89.8% | 95.8% | 88.8% |
+| 1 to 2 | 2,058 | 82.3% | 90.5% | 91.0% | 90.4% |
+| Over 2 | 1,479 | 30.8% | 87.6% | 79.9% | 96.9% |
 
-Far barriers are rarely hit. A run that sees no knock-out probably reports almost no error, so its interval is too narrow. This group also accounts for much of the normal interval's shortfall in the barrier rows above.
+Conformal intervals are now too wide for far barriers. [Issue 3](https://github.com/MatthewK84/mc-conformal-options/issues/3) covers calibrating each group separately.
 
 ### Speed
 
@@ -162,7 +164,13 @@ Antithetic sampling averages each path with its mirror image and treats the pair
 | European call and put | Discounted terminal price |
 | Arithmetic Asian | Geometric Asian payoff |
 | Geometric Asian | Arithmetic average price |
-| Up-and-out call | European call payoff |
+| Up-and-out call | European value when the path stops |
+
+Up-and-out calls with a control variate also change how paths are drawn:
+
+1. Shift every draw so that the median path ends at the barrier, and reweight to stay unbiased.
+2. Stop at the first knock-out, and use the exact European price there.
+3. Estimate only the value lost to knock-outs, and subtract it from the exact European price.
 
 ### Greeks
 
@@ -195,7 +203,8 @@ Split conformal scores a calibration set, then takes the `ceil((n + 1) * level)`
 ## Limitations
 
 - **Coverage is an average.** It holds over contracts drawn from the calibration box, not for each contract.
-- **Far barriers are undercovered.** See [where coverage fails](#where-coverage-fails).
+- **Coverage differs by contract type.** Far barriers are covered too often. See [what steering fixed](#what-steering-fixed).
+- **Very small runs have a blind spot.** If no path finishes in the money, an interval can still miss.
 - **The box is finite.** Strikes run from 80% to 150% of spot, volatility 10% to 50%, rates 0% to 8%, and maturities 0.1 to 2 years. Barriers sit 5% to 80% above the larger of spot and strike.
 - **Nearly worthless contracts are excluded.** The population holds contracts worth at least 0.01% of spot. Including the rest flatters conformal, because the normal interval collapses to zero width on them.
 - **Conformal does not fix a wrong model.** A 90% interval calibrated at 20% volatility covers 73% of outcomes at 30%, and 58% at 40%.

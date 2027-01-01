@@ -5,8 +5,10 @@
 //! engine averages these pairs without knowing which payoff produced them.
 
 use crate::analytic::{arithmetic_average_forward, black_scholes_call, geometric_asian_call};
+use crate::barrier::SteeredBarrier;
 use crate::error::EngineError;
 use crate::market::{Contract, Market, Payoff, Scheme, SimConfig};
+use crate::numeric::Moments;
 use crate::paths::{PathSummary, Stepper, payoff_value};
 
 /// Quantity whose mean is known in closed form.
@@ -14,8 +16,6 @@ use crate::paths::{PathSummary, Stepper, payoff_value};
 enum Control {
     /// Price of the underlying at expiry.
     Terminal,
-    /// European call payoff.
-    EuropeanCall,
     /// Geometric Asian call payoff.
     GeometricCall,
     /// Arithmetic average price.
@@ -23,21 +23,10 @@ enum Control {
 }
 
 impl Control {
-    /// The control most closely tied to each payoff.
-    fn for_payoff(payoff: Payoff) -> Self {
-        match payoff {
-            Payoff::EuropeanCall | Payoff::EuropeanPut => Self::Terminal,
-            Payoff::AsianArithmeticCall => Self::GeometricCall,
-            Payoff::AsianGeometricCall => Self::ArithmeticAverage,
-            Payoff::UpAndOutCall { .. } => Self::EuropeanCall,
-        }
-    }
-
     /// Undiscounted value on one path.
     fn value(self, strike: f64, path: &PathSummary) -> f64 {
         match self {
             Self::Terminal => path.terminal,
-            Self::EuropeanCall => (path.terminal - strike).max(0.0),
             Self::GeometricCall => (path.geometric - strike).max(0.0),
             Self::ArithmeticAverage => path.arithmetic,
         }
@@ -48,7 +37,6 @@ impl Control {
         let (strike, maturity) = (contract.strike, contract.maturity);
         match self {
             Self::Terminal => market.spot,
-            Self::EuropeanCall => black_scholes_call(market, strike, maturity),
             Self::GeometricCall => geometric_asian_call(market, strike, maturity, steps),
             Self::ArithmeticAverage => {
                 contract.discount(market) * arithmetic_average_forward(market, maturity, steps)
@@ -57,13 +45,21 @@ impl Control {
     }
 }
 
+/// How draws become a payoff and a control.
+#[derive(Debug, Clone, Copy)]
+enum Method {
+    /// Walk the whole path, then read off the payoff and any control.
+    Walk { stepper: Stepper, contract: Contract, discount: f64, control: Option<Control> },
+    /// Steer paths toward the barrier and stop at a knock-out.
+    Steer(SteeredBarrier),
+}
+
 /// Prices one contract from rows of normal draws.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Estimator {
-    stepper: Stepper,
-    contract: Contract,
-    discount: f64,
-    control: Option<Control>,
+    method: Method,
+    /// Part of the price known exactly, to which the average is added.
+    known: f64,
     control_mean: Option<f64>,
 }
 
@@ -76,31 +72,71 @@ impl Estimator {
     ) -> Result<Self, EngineError> {
         contract.validate(market)?;
         config.validate()?;
-        if config.variance.control && config.scheme == Scheme::Euler {
+        if !config.variance.control {
+            return Ok(Self::walk(market, contract, config, None));
+        }
+        if config.scheme == Scheme::Euler {
             return Err(EngineError::Unsupported(
                 "control variates need the exact scheme, where the control mean is known",
             ));
         }
-        let control = config.variance.control.then(|| Control::for_payoff(contract.payoff));
-        Ok(Self {
-            stepper: Stepper::new(market, contract.maturity, config),
-            contract: *contract,
-            discount: contract.discount(market),
-            control,
-            control_mean: control.map(|c| c.mean(market, contract, config.steps)),
+        Ok(match contract.payoff {
+            Payoff::EuropeanCall | Payoff::EuropeanPut => {
+                Self::walk(market, contract, config, Some(Control::Terminal))
+            }
+            Payoff::AsianArithmeticCall => {
+                Self::walk(market, contract, config, Some(Control::GeometricCall))
+            }
+            Payoff::AsianGeometricCall => {
+                Self::walk(market, contract, config, Some(Control::ArithmeticAverage))
+            }
+            Payoff::UpAndOutCall { barrier } => {
+                let steered = SteeredBarrier::new(market, contract, barrier, config.steps);
+                let european = black_scholes_call(market, contract.strike, contract.maturity);
+                Self {
+                    method: Method::Steer(steered),
+                    known: european,
+                    control_mean: steered.controls().then_some(european),
+                }
+            }
         })
     }
 
-    /// Discounted `(payoff, control)` of one path. `sign` is `-1.0` for the
-    /// antithetic mirror. The control is zero when none is in use.
-    pub(crate) fn observe(&self, normals: &[f64], sign: f64) -> (f64, f64) {
-        let path = self.stepper.summarize(normals, sign);
-        let control = self.control.map_or(0.0, |c| c.value(self.contract.strike, &path));
-        (self.discount * payoff_value(&self.contract, &path), self.discount * control)
+    fn walk(
+        market: &Market,
+        contract: &Contract,
+        config: &SimConfig,
+        control: Option<Control>,
+    ) -> Self {
+        Self {
+            method: Method::Walk {
+                stepper: Stepper::new(market, contract.maturity, config),
+                contract: *contract,
+                discount: contract.discount(market),
+                control,
+            },
+            known: 0.0,
+            control_mean: control.map(|c| c.mean(market, contract, config.steps)),
+        }
     }
 
-    /// Known mean of the control, when one is in use.
-    pub(crate) fn control_mean(&self) -> Option<f64> {
-        self.control_mean
+    /// Discounted `(payoff less the known part, control)` of one path. `sign` is `-1.0` for the
+    /// antithetic mirror. The control is zero when none is in use.
+    pub(crate) fn observe(&self, normals: &[f64], sign: f64) -> (f64, f64) {
+        match &self.method {
+            Method::Walk { stepper, contract, discount, control } => {
+                let path = stepper.summarize(normals, sign);
+                let control = control.map_or(0.0, |c| c.value(contract.strike, &path));
+                (discount * payoff_value(contract, &path), discount * control)
+            }
+            Method::Steer(barrier) => barrier.observe(normals, sign),
+        }
+    }
+
+    /// Price and standard error from the accumulated observations.
+    pub(crate) fn summarize(&self, moments: &Moments) -> (f64, f64) {
+        let (mean, std_error) =
+            self.control_mean.map_or_else(|| moments.plain(), |mean| moments.controlled(mean));
+        (self.known + mean, std_error)
     }
 }

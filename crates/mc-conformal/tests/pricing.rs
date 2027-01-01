@@ -4,6 +4,7 @@ mod common;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
 use mc_conformal::analytic::{black_scholes_call, norm_cdf, norm_quantile};
+use mc_conformal::calibration::{PayoffKind, STANDARD_BOX, run_trial};
 use mc_conformal::{
     Contract, EngineError, Market, Payoff, Scheme, SimConfig, price, price_series, reference_price,
 };
@@ -163,4 +164,89 @@ fn bad_inputs_return_errors() {
     }
     assert!(price(&MARKET, &call, &SimConfig { scheme: Scheme::Euler, ..good }).is_err());
     assert!(reference_price(&MARKET, &call, 0).is_err());
+}
+
+fn up_and_out(barrier: f64) -> Payoff {
+    Payoff::UpAndOutCall { barrier }
+}
+
+/// Barrier distance in standard deviations of the log price at expiry.
+fn distance(market: &Market, contract: &Contract, barrier: f64) -> f64 {
+    let base = market.spot.max(contract.strike);
+    (barrier / base).ln() / (market.vol * contract.maturity.sqrt())
+}
+
+#[test]
+fn prices_match_the_reference_at_every_distance() -> TestResult {
+    for barrier in [102.0, 110.0, 130.0, 145.0, 150.0, 180.0, 220.0] {
+        let contract = contract(up_and_out(barrier));
+        let truth = reference_price(&MARKET, &contract, 50)?;
+        for antithetic in [false, true] {
+            let run = price(&MARKET, &contract, &config(200_000, 50, antithetic, true))?;
+            let allowed = 4.0 * run.std_error + 1e-7;
+            assert!((run.price - truth).abs() < allowed, "{barrier}: {run:?} vs {truth}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn small_runs_see_the_risk_of_a_far_barrier() -> TestResult {
+    // Fewer than one path in 500 knocks out here, so 128 plain paths often see none.
+    let contract = contract(up_and_out(200.0));
+    let truth = reference_price(&MARKET, &contract, 50)?;
+    let loss = black_scholes_call(&MARKET, 100.0, 1.0) - truth;
+    for seed in 0..50 {
+        let run = price(&MARKET, &contract, &SimConfig { seed, ..config(128, 50, false, true) })?;
+        assert!(run.std_error > 0.01 * loss, "seed {seed}: no error reported, {run:?}");
+        assert!((run.price - truth).abs() < 0.6 * loss, "seed {seed}: {run:?} vs {truth}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_unreachable_barrier_gives_the_european_price() -> TestResult {
+    let european = black_scholes_call(&MARKET, 100.0, 1.0);
+    let run = price(&MARKET, &contract(up_and_out(10_000.0)), &config(128, 50, true, true))?;
+    assert!((run.price - european).abs() < 1e-9, "{run:?} vs {european}");
+    Ok(())
+}
+
+#[test]
+fn prices_scale_with_the_currency_unit() -> TestResult {
+    for payoff_scale in [1e-4, 1e4] {
+        for control in [false, true] {
+            let settings = config(1_024, 50, false, control);
+            let base = price(&MARKET, &contract(up_and_out(130.0)), &settings)?;
+            let market = Market { spot: 100.0 * payoff_scale, ..MARKET };
+            let payoff = up_and_out(130.0 * payoff_scale);
+            let contract = Contract { payoff, strike: 100.0 * payoff_scale, maturity: 1.0 };
+            let scaled = price(&market, &contract, &settings)?;
+            let ratio = scaled.price / (base.price * payoff_scale);
+            assert!((ratio - 1.0).abs() < 1e-9, "{payoff_scale} {control}: {ratio}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn normal_intervals_cover_far_barriers() -> TestResult {
+    let settings = config(512, 50, false, true);
+    let (mut hits, mut trials) = (0.0, 0.0);
+    for index in 0..1_500 {
+        let draw = STANDARD_BOX.draw(PayoffKind::UpAndOutCall, 50, 77, index)?;
+        let Payoff::UpAndOutCall { barrier } = draw.contract.payoff else {
+            return Err(EngineError::Unsupported("unexpected payoff"));
+        };
+        if distance(&draw.market, &draw.contract, barrier) <= 2.0 {
+            continue;
+        }
+        let trial = run_trial(PayoffKind::UpAndOutCall, &settings, &[512], 77, index)?;
+        hits += f64::from(trial.estimates[0].normal_interval(0.9)?.contains(trial.truth));
+        trials += 1.0;
+    }
+    // Before steering, this was about 31%.
+    assert!(trials > 250.0, "only {trials} far contracts");
+    assert!(hits / trials > 0.82, "coverage {}", hits / trials);
+    Ok(())
 }

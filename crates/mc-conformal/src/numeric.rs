@@ -67,7 +67,7 @@ impl Moments {
     /// Regression-adjusted mean and standard error, given the control mean.
     #[must_use]
     pub(crate) fn controlled(&self, control_mean: f64) -> (f64, f64) {
-        if self.xx <= f64::EPSILON * (1.0 + self.mean_x * self.mean_x) * self.n {
+        if self.xx <= f64::EPSILON * self.mean_x * self.mean_x * self.n {
             return self.plain();
         }
         let beta = self.xy / self.xx;
