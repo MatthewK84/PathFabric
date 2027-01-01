@@ -133,7 +133,7 @@ npm run wasm
 npm run dev
 ```
 
-Rebuild the calibration tables and coverage report after any change to the engine. This takes about six minutes on two cores.
+Rebuild the calibration tables and coverage report after any change to the engine. This takes about six minutes on two cores. The tests fail if the committed tables no longer match the engine.
 
 ```sh
 cargo run --release --bin calibrate -- web/src/calibration.json docs/coverage.json docs/coverage.md

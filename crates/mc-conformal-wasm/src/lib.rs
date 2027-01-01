@@ -3,14 +3,13 @@
 use mc_conformal::calibration::PayoffKind;
 use mc_conformal::conformal::{lower_bound, outcome_interval, price_interval};
 use mc_conformal::experiments::{RegimeShift, misspecification_curve, regime_shift_coverage};
+use mc_conformal::tables::STEPS;
 use mc_conformal::{
     Contract, EngineError, Estimate, Interval, Market, Scheme, SimConfig, Variance,
     expected_shortfall, greeks, outcomes, price_series, reference_price, sample_paths,
 };
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
-/// Monitoring dates per path. Must match the calibration tables.
-const STEPS: u32 = 50;
 const OUTCOME_PATHS: u32 = 20_000;
 const SHOWN_PATHS: u32 = 60;
 const BINS: u32 = 48;

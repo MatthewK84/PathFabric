@@ -249,6 +249,7 @@ name = "mc-conformal-wasm"
 version = "0.1.0"
 dependencies = [
  "mc-conformal",
+ "serde_json",
  "wasm-bindgen",
 ]
 
