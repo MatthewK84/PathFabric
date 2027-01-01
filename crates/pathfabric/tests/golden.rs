@@ -1,7 +1,7 @@
 //! Pinned results. The browser test pins the same numbers, which ties the
 //! native and Wasm builds together.
 
-use mc_conformal::{
+use pathfabric::{
     Contract, EngineError, Market, Payoff, Scheme, SimConfig, Variance, price, reference_price,
 };
 

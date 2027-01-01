@@ -7,9 +7,9 @@ use std::error::Error;
 use std::fs;
 use std::thread;
 
-use mc_conformal::EngineError;
-use mc_conformal::calibration::{MIN_PRICE_SHARE, PayoffKind, Rarity, STANDARD_BOX};
-use mc_conformal::tables::{
+use pathfabric::EngineError;
+use pathfabric::calibration::{MIN_PRICE_SHARE, PayoffKind, Rarity, STANDARD_BOX};
+use pathfabric::tables::{
     CONTRACTS, CalibrationSet, GREEKS, Groups, LEVELS, METHODS, PATHS, STEPS,
 };
 use serde_json::{Value, json};

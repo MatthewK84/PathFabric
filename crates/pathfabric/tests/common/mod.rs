@@ -1,6 +1,6 @@
 //! Shared fixtures.
 
-use mc_conformal::{Contract, EngineError, Market, Payoff, Scheme, SimConfig, Variance};
+use pathfabric::{Contract, EngineError, Market, Payoff, Scheme, SimConfig, Variance};
 
 pub type TestResult = Result<(), EngineError>;
 

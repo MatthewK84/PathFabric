@@ -8,14 +8,14 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::{env, fs, thread};
 
-use mc_conformal::calibration::{
+use pathfabric::calibration::{
     Draw, MIN_PRICE_SHARE, PayoffKind, Rarity, STANDARD_BOX, barrier_distance, strike_distance,
 };
-use mc_conformal::conformal::price_interval;
-use mc_conformal::tables::{
+use pathfabric::conformal::price_interval;
+use pathfabric::tables::{
     CONTRACTS, CalibrationSet, Case, GREEKS, Groups, LEVELS, METHODS, PATHS, Rows, STEPS, settings,
 };
-use mc_conformal::{EngineError, Interval, Payoff, Variance};
+use pathfabric::{EngineError, Interval, Payoff, Variance};
 
 const TEST_SEED: u64 = 2_002;
 const TEST_CONTRACTS: u32 = 6_000;

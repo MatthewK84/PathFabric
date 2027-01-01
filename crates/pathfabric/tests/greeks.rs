@@ -3,8 +3,8 @@
 mod common;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
-use mc_conformal::analytic::black_scholes_call_greeks;
-use mc_conformal::{
+use pathfabric::analytic::black_scholes_call_greeks;
+use pathfabric::{
     Contract, EngineError, Greeks, Market, Measured, Payoff, Scheme, SimConfig, greeks,
     greeks_series, reference_greeks, reference_price,
 };

@@ -6,11 +6,11 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::{env, fs};
 
-use mc_conformal::backtest::{
+use pathfabric::backtest::{
     Evaluation, LEVELS, Period, RiskMethod, Scale, Summary, comparison_json, evaluate,
     published_returns, summary_json,
 };
-use mc_conformal::hypothesis::{ScoreTest, holm, score_test};
+use pathfabric::hypothesis::{ScoreTest, holm, score_test};
 
 const INTRO: &str = "# Value at Risk backtest
 

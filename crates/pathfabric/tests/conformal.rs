@@ -5,13 +5,13 @@ mod common;
 use std::thread;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
-use mc_conformal::calibration::{Draw, PayoffKind, Rarity, STANDARD_BOX};
-use mc_conformal::conformal::{
+use pathfabric::calibration::{Draw, PayoffKind, Rarity, STANDARD_BOX};
+use pathfabric::conformal::{
     conformal_quantile, lower_bound, outcome_interval, price_interval, recency_weights,
     weighted_quantile,
 };
-use mc_conformal::tables::{CONTRACTS, CalibrationSet, Case, GREEKS, METHODS, STEPS, settings};
-use mc_conformal::{EngineError, Market, SimConfig, expected_shortfall, outcomes};
+use pathfabric::tables::{CONTRACTS, CalibrationSet, Case, GREEKS, METHODS, STEPS, settings};
+use pathfabric::{EngineError, Market, SimConfig, expected_shortfall, outcomes};
 
 /// Four binomial standard errors around `level`, allowing for the spread that
 /// a finite calibration set adds.

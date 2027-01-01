@@ -6,7 +6,7 @@ use std::error::Error;
 use std::hint::black_box;
 use std::time::Instant;
 
-use mc_conformal::{Contract, EngineError, Market, Payoff, Scheme, SimConfig, Variance, price};
+use pathfabric::{Contract, EngineError, Market, Payoff, Scheme, SimConfig, Variance, price};
 
 const MARKET: Market = Market { spot: 100.0, rate: 0.05, vol: 0.2 };
 const CONTRACT: Contract =

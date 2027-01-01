@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
-import { Family, Request, initSync, simulate } from "../src/wasm/mc_conformal_wasm";
+import { Family, Request, initSync, simulate } from "../src/wasm/pathfabric_wasm";
 
 function metric(page: Page, label: string): Locator {
   const cell = page
@@ -20,7 +20,7 @@ async function slide(page: Page, label: string, value: number): Promise<void> {
 }
 
 test("Wasm matches the native golden values", async () => {
-  initSync({ module: await readFile("src/wasm/mc_conformal_wasm_bg.wasm") });
+  initSync({ module: await readFile("src/wasm/pathfabric_wasm_bg.wasm") });
   const request = new Request();
   request.family = Family.UpAndOutCall;
   request.control = true;
@@ -30,14 +30,14 @@ test("Wasm matches the native golden values", async () => {
     Float64Array.of(1.7),
     Float64Array.of(2, 2, 2),
   );
-  // The same constants are pinned in crates/mc-conformal/tests/golden.rs.
+  // The same constants are pinned in crates/pathfabric/tests/golden.rs.
   expect(report.series[0]).toBeCloseTo(3.78684153, 9);
   expect(report.series[1]).toBeCloseTo(0.0593021531, 9);
   expect(report.reference).toBeCloseTo(3.8218857565, 8);
 });
 
 test("bad engine inputs throw a readable error", async () => {
-  initSync({ module: await readFile("src/wasm/mc_conformal_wasm_bg.wasm") });
+  initSync({ module: await readFile("src/wasm/pathfabric_wasm_bg.wasm") });
   const request = new Request();
   request.vol = Number.NaN;
   expect(() =>

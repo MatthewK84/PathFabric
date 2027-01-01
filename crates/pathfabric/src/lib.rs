@@ -2,9 +2,9 @@
 //! intervals.
 //!
 //! ```
-//! use mc_conformal::{Contract, Market, Payoff, Scheme, SimConfig, Variance, price};
+//! use pathfabric::{Contract, Market, Payoff, Scheme, SimConfig, Variance, price};
 //!
-//! # fn main() -> Result<(), mc_conformal::EngineError> {
+//! # fn main() -> Result<(), pathfabric::EngineError> {
 //! let market = Market { spot: 100.0, rate: 0.05, vol: 0.2 };
 //! let contract = Contract { payoff: Payoff::EuropeanCall, strike: 100.0, maturity: 1.0 };
 //! let config = SimConfig {

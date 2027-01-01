@@ -3,9 +3,9 @@
 mod common;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
-use mc_conformal::calibration::{PayoffKind, Rarity, STANDARD_BOX};
-use mc_conformal::intervals::RunMethod;
-use mc_conformal::{EngineError, price, sample};
+use pathfabric::calibration::{PayoffKind, Rarity, STANDARD_BOX};
+use pathfabric::intervals::RunMethod;
+use pathfabric::{EngineError, price, sample};
 
 #[test]
 fn a_sample_reproduces_the_price() -> TestResult {
@@ -72,7 +72,7 @@ fn skewness_correction_helps_unlikely_payoffs() -> TestResult {
 #[test]
 fn constant_runs_and_bad_requests_are_handled() -> Result<(), EngineError> {
     // No path pays, so every method collapses to a point at zero.
-    let worthless = mc_conformal::Contract { strike: 1e6, ..contract(PAYOFFS[0]) };
+    let worthless = pathfabric::Contract { strike: 1e6, ..contract(PAYOFFS[0]) };
     let run = sample(&MARKET, &worthless, &config(128, 1, false, false))?;
     for method in RunMethod::ALL {
         let interval = run.interval(method, 0.9)?;

@@ -7,11 +7,11 @@ use std::fmt::Write as _;
 use std::time::Instant;
 use std::{env, fs, thread};
 
-use mc_conformal::calibration::{Draw, PayoffKind, Rarity, STANDARD_BOX};
-use mc_conformal::conformal::price_interval;
-use mc_conformal::intervals::RunMethod;
-use mc_conformal::tables::{CalibrationSet, LEVELS, METHODS, STEPS, settings};
-use mc_conformal::{EngineError, Interval};
+use pathfabric::calibration::{Draw, PayoffKind, Rarity, STANDARD_BOX};
+use pathfabric::conformal::price_interval;
+use pathfabric::intervals::RunMethod;
+use pathfabric::tables::{CalibrationSet, LEVELS, METHODS, STEPS, settings};
+use pathfabric::{EngineError, Interval};
 
 const SEED: u64 = 3_003;
 const CONTRACTS: u32 = 1_500;

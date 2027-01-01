@@ -1,8 +1,8 @@
 //! Throughput of the pricing engine.
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use mc_conformal::calibration::PayoffKind;
-use mc_conformal::{Contract, Market, Scheme, SimConfig, Variance, greeks, price, reference_price};
+use pathfabric::calibration::PayoffKind;
+use pathfabric::{Contract, Market, Scheme, SimConfig, Variance, greeks, price, reference_price};
 
 const PATHS: u32 = 20_000;
 const STEPS: u32 = 50;

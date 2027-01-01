@@ -1,12 +1,12 @@
 //! The Value at Risk backtest, its statistical tests and the price import.
 
-use mc_conformal::EngineError;
-use mc_conformal::backtest::{
+use pathfabric::EngineError;
+use pathfabric::backtest::{
     Evaluation, Forecast, HISTORY, LEVELS, RiskMethod, Rule, Scale, WHOLE_POSITION, backtest,
     comparison_json, evaluate, published_returns, summarize, summary_json,
 };
-use mc_conformal::history::{DailyPrice, daily_returns, parse_prices};
-use mc_conformal::hypothesis::{breach_tests, holm, score_test};
+use pathfabric::history::{DailyPrice, daily_returns, parse_prices};
+use pathfabric::hypothesis::{breach_tests, holm, score_test};
 use rand_chacha::ChaCha8Rng;
 use rand_chacha::rand_core::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};

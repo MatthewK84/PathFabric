@@ -1,10 +1,10 @@
 //! The misspecification experiments behave as documented.
 
-use mc_conformal::conformal::{recency_weights, weighted_quantile};
-use mc_conformal::experiments::{
+use pathfabric::conformal::{recency_weights, weighted_quantile};
+use pathfabric::experiments::{
     RegimeShift, covered, misspecification_curve, regime_shift_coverage,
 };
-use mc_conformal::{EngineError, Market};
+use pathfabric::{EngineError, Market};
 
 type TestResult = Result<(), EngineError>;
 

@@ -1,5 +1,5 @@
-import init, { Family, Request, regime_shift, simulate } from "./wasm/mc_conformal_wasm";
-import type { Report } from "./wasm/mc_conformal_wasm";
+import init, { Family, Request, regime_shift, simulate } from "./wasm/pathfabric_wasm";
+import type { Report } from "./wasm/pathfabric_wasm";
 import { checkpointsFor, isGroup } from "./calibration";
 import type { Checkpoints, Group } from "./calibration";
 import { barrierOf, strikeOf } from "./params";

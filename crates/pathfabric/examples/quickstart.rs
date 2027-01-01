@@ -1,7 +1,7 @@
 //! The example from the README.
 
-use mc_conformal::conformal::outcome_interval;
-use mc_conformal::{
+use pathfabric::conformal::outcome_interval;
+use pathfabric::{
     Contract, EngineError, Market, Payoff, Scheme, SimConfig, Variance, outcomes, price,
 };
 

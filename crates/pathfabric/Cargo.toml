@@ -1,5 +1,5 @@
 [package]
-name = "mc-conformal"
+name = "pathfabric"
 description = "Monte Carlo option pricing with variance reduction, Greeks and conformal intervals"
 version.workspace = true
 edition.workspace = true

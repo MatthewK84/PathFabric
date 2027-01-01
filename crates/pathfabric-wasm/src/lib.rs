@@ -1,10 +1,10 @@
 //! Browser bindings. Each call is pure: same request, same report.
 
-use mc_conformal::calibration::{PayoffKind, Rarity};
-use mc_conformal::conformal::{lower_bound, outcome_interval, price_interval};
-use mc_conformal::experiments::{RegimeShift, misspecification_curve, regime_shift_coverage};
-use mc_conformal::tables::{GREEKS, STEPS};
-use mc_conformal::{
+use pathfabric::calibration::{PayoffKind, Rarity};
+use pathfabric::conformal::{lower_bound, outcome_interval, price_interval};
+use pathfabric::experiments::{RegimeShift, misspecification_curve, regime_shift_coverage};
+use pathfabric::tables::{GREEKS, STEPS};
+use pathfabric::{
     Contract, EngineError, Estimate, Interval, Market, Scheme, SimConfig, Variance,
     expected_shortfall, greeks, outcomes, price_series, reference_price, sample_paths,
 };

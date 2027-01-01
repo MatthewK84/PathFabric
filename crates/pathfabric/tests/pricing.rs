@@ -3,9 +3,9 @@
 mod common;
 
 use common::{MARKET, PAYOFFS, TestResult, config, contract};
-use mc_conformal::analytic::{black_scholes_call, norm_cdf, norm_quantile};
-use mc_conformal::calibration::{PayoffKind, Rarity, STANDARD_BOX};
-use mc_conformal::{
+use pathfabric::analytic::{black_scholes_call, norm_cdf, norm_quantile};
+use pathfabric::calibration::{PayoffKind, Rarity, STANDARD_BOX};
+use pathfabric::{
     Contract, EngineError, Market, Payoff, Scheme, SimConfig, price, price_series, reference_price,
 };
 
