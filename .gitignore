@@ -12,3 +12,6 @@ __pycache__/
 /hw/vivado/out
 .Xil
 *.jou
+
+/board-results
+/pathfabric-results.zip

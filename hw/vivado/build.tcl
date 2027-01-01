@@ -8,6 +8,8 @@ set rtl [file normalize $here/../rtl]
 set out $here/out
 set lanes 8
 file mkdir $out
+# An old bitstream must not survive a failed build.
+file delete -force $out/pathfabric.bit $out/pathfabric.ltx
 
 create_project -in_memory -part xc7z020clg400-1
 set_property target_language VHDL [current_project]

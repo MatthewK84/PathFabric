@@ -16,6 +16,39 @@ step fails, keep the message. It is useful.
   chip with no license file. Version 2026.1 needs a free Basic license, renewed yearly. When you
   install, keep **Zynq-7000** and **Install Cable Drivers** ticked.
 
+## The short way
+
+One script runs every test and packs the results. Open an ordinary **Command Prompt**, then:
+
+```bat
+cd /d %USERPROFILE%\Downloads
+tar -xf PathFabric-main.zip
+move PathFabric-main C:\pathfabric
+cd /d C:\pathfabric
+powershell -ExecutionPolicy Bypass -File hw\vivado\test.ps1 build
+```
+
+[Set up the board](#3-set-up-the-board) when that finishes, and then:
+
+```bat
+powershell -ExecutionPolicy Bypass -File hw\vivado\test.ps1 board
+```
+
+That takes 40 minutes or more, mostly for the soak test. Switch the board off for ten minutes, switch
+it on, and finish with:
+
+```bat
+powershell -ExecutionPolicy Bypass -File hw\vivado\test.ps1 cold
+```
+
+Everything is then in `C:\pathfabric\pathfabric-results.zip`. The script updates that file after every
+step, even when a step fails, and takes your computer and user names out of it.
+
+- **If it cannot find Vivado,** add `-Vivado` and the full path of `vivado.bat` to each command.
+- **`-ExecutionPolicy Bypass`** lets this one script run. It changes no settings on your computer.
+
+The rest of this guide explains each step, and how to run them one at a time.
+
 ## 1. Get the files
 
 1. On the [repository page](https://github.com/MatthewK84/PathFabric), choose **Code**, then
