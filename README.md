@@ -17,7 +17,8 @@ Most speed claims count paths per second. This project counts the time to reach 
 3. **Far barriers break plain Monte Carlo.** For the farthest barriers, standard 90% intervals held the true price only 31% of the time at 512 paths. Steering paths toward the barrier raised that to 88%.
 4. **Barrier Greeks can be 3 to 37 times cheaper.** That is the gain at equal run time over this engine's first version.
 5. **A correct price needs few bits.** Keeping 14 fraction bits of each price moves the result by under 0.0001 on a $100 spot. Random draws and log prices need only 8.
-6. **The usual error bar is fine for longer runs.** By about 2,000 paths, a 90% interval covers the true price 89% of the time. Shorter runs need more care, which the [research notes](docs/research.md) measure.
+6. **An FPGA saves energy, not time.** At the same pricing error, a Zybo Z7-20 board took 2.5 ms and 4.9 mJ. A laptop took 1.6 ms, but its processor alone used 22 mJ.
+7. **The usual error bar is fine for longer runs.** By about 2,000 paths, a 90% interval covers the true price 89% of the time. Shorter runs need more care, which the [research notes](docs/research.md) measure.
 
 ## Results
 
@@ -77,18 +78,15 @@ These figures use 8,192 paths and a barrier 30% above spot. Across five test con
 
 The FPGA design prices arithmetic Asian calls with the same control variate, in integers only. A fixed-point Rust model sets the width of every number and supplies the tests. The VHDL returns the same integers on all 25 test contracts, in simulation and on a Zybo Z7-20 board.
 
-| Same contract, same 0.001 standard error | Time | Energy |
-|---|---|---|
-| Rust, one thread | 7.7 ms | |
-| Rust, one thread, built for AVX2 | 4.5 ms | Being measured |
-| Rust, two threads, built for AVX2 | 2.3 ms | Being measured |
-| **FPGA, eight pipelines at 125 MHz** | **2.5 ms** | **4.9 mJ, whole board** |
+| Same contract, same 0.001 standard error | Time | Energy, whole machine | Energy, processor only |
+|---|---|---|---|
+| Laptop, one thread | 6.6 ms | 70 mJ | 40 mJ |
+| Laptop, all 12 threads | **1.6 ms** | 32 mJ | 22 mJ |
+| FPGA board, eight pipelines at 125 MHz | 2.5 ms | **4.9 mJ** | |
 
 The board also ran for 30 minutes and 3,350 pricings without one wrong bit, using 44% of the chip's multipliers. [docs/board-results.md](docs/board-results.md) has every measurement.
 
-**The FPGA does not win on time.** Two threads already match it when the engine is built for AVX2, the vector instructions in most processors since about 2015. The digits stay the same. The FPGA figures also leave out loading the contract, which is slow over the board's USB cable.
-
-**Energy may be another story.** To match 4.9 mJ, one CPU thread would have to draw under 1.1 W. [docs/energy-guide.md](docs/energy-guide.md) measures that on a Windows laptop. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
+**The laptop wins on time, and the FPGA on energy.** The laptop's Core i7-1255U is about 1.6 times faster with every thread busy, and the board needs 4.6 times less energy than that processor alone. Loading the contract is left out. Over the board's USB debug cable it would cost more energy than the saving, so a real system needs a faster link. [docs/energy-results.md](docs/energy-results.md) has the measurements and their limits. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
 
 ### Can you trust the error bar?
 
@@ -114,9 +112,9 @@ Conformal prediction is worth its cost for short runs and barrier Greeks, and ad
 | [VHDL pricer](docs/hardware.md) that matches the fixed-point model bit for bit | Done |
 | [Vivado build](docs/board-results.md#chip-usage-and-timing) for a Zybo Z7-20 board | Done, at 125 MHz |
 | [Board run](docs/board-results.md) | Done, with no mismatches |
-| [Time and energy per price](https://github.com/MatthewK84/PathFabric/issues/24) | FPGA measured, CPU energy next |
+| [Time and energy per price](docs/energy-results.md), against a laptop | Done |
 
-A CPU using all its cores may still win. The results will be published either way.
+The [open issues](https://github.com/MatthewK84/PathFabric/issues) list what could come next.
 
 ## Features
 

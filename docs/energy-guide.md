@@ -1,7 +1,7 @@
 # Measure energy per price on a Windows laptop
 
 The FPGA board spends 4.9 mJ on one price, [as measured](board-results.md). This test finds the same
-figure for the Rust engine on a laptop. It takes about 50 minutes, on battery.
+figure for the Rust engine on a laptop. [energy-results.md](energy-results.md) has one laptop's result. It takes about 50 minutes, on battery.
 
 ## Before you start
 

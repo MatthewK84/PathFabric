@@ -1,0 +1,27 @@
+Step: run, 90 s to settle, 240 s measured, 3 rounds
+Processor: 12th Gen Intel(R) Core(TM) i7-1255U, 10 cores, 12 threads
+Computer: Inspiron 14 7420 2-in-1
+Windows: 10.0.26300.0
+Battery: 96%, 36.06 W
+Processor power: 1.63 W
+
+round phase          laptop W drained W  package W  ms/price
+1     idle              5.53      5.42      1.73      none
+1     one thread       11.26     10.37      5.96     6.605
+1     all threads      20.36     18.98     14.11     1.567
+2     idle              6.56      5.86      2.25      none
+2     one thread       10.09     10.82      5.95     6.639
+2     all threads      19.97     20.70     14.30     1.574
+3     idle              5.14      4.28      1.70      none
+3     one thread       10.50     10.80      5.93     6.558
+3     all threads      20.26     20.55     14.01     1.585
+mean  idle              5.74      5.19      1.89      none
+mean  one thread       10.62     10.66      5.95     6.601
+mean  all threads      20.20     20.08     14.14     1.575
+Standard error of each price: 0.00100
+
+Millijoules for one price:
+one thread, whole laptop: 70.10 in total, 32.18 above idle
+one thread, processor only: 39.25 in total, 26.77 above idle
+all threads, whole laptop: 31.82 in total, 22.77 above idle
+all threads, processor only: 22.28 in total, 19.30 above idle

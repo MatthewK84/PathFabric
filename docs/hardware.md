@@ -5,7 +5,8 @@ average as its control variate. It targets a Digilent Zybo Z7-20, which carries 
 
 **Status: running on a board.** The eight-lane design meets 125 MHz with 0.15 ns to spare. On the
 Zybo, 25 contracts and a 30-minute soak returned the same integers as the Rust model every time. One
-price costs 4.9 mJ for the whole board. [board-results.md](board-results.md) has every measurement.
+price costs 4.9 mJ for the whole board. [board-results.md](board-results.md) has every measurement, and
+[energy-results.md](energy-results.md) compares it with a laptop.
 
 ![One pricing lane, from random bits to two running sums](pipeline.png)
 

@@ -74,7 +74,8 @@ Averages of three readings from the board's own current sensor, 60 seconds idle 
 | Pricing | 0.391 A | 1.96 W |
 
 **One price at a 0.001 standard error costs 4.9 mJ.** That is the power of the whole board while
-pricing, times 2.5 ms. It leaves out the time to load a contract.
+pricing, times 2.5 ms. It leaves out the time to load a contract. [energy-results.md](energy-results.md)
+compares it with a laptop.
 
 - **The voltage is assumed, not measured.** A USB port can be about 5% off 5.0 V, and the energy moves
   with it.

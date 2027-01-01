@@ -69,6 +69,8 @@ jobs:
         run: python reference/benchmark.py --repeats 3
       - name: Recompute the published euro backtest in Python
         run: python reference/check_backtest.py
+      - name: Recompute the published energy table in Python
+        run: python reference/check_energy.py
 
   web:
     runs-on: ubuntu-latest
