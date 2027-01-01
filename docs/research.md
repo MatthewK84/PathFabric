@@ -91,7 +91,7 @@ Each method reads past losses in one of two ways:
 
 ![Breaches of each loss limit compared with the expected number, by method and period](backtest.png)
 
-**Does conformal add anything to filtered historical simulation?** Barely. [Issue 19](https://github.com/MatthewK84/mc-conformal-options/issues/19) set the rule before any results existed, and the rule says yes:
+**Does conformal add anything to filtered historical simulation?** Barely. [Issue 19](https://github.com/MatthewK84/PathFabric/issues/19) set the rule before any results existed, and the rule says yes:
 
 - **Two conformal methods pass every 99% breach test in both markets.** Filtered historical simulation fails one of its six, with p = 0.048. One breach fewer and it would have passed.
 - **No conformal method scores better.** After adjusting for 12 comparisons, four are significantly worse and none is better.

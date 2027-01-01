@@ -1,14 +1,14 @@
 # PathFabric
 
-[![Checks and deploy](https://github.com/MatthewK84/mc-conformal-options/actions/workflows/pages.yml/badge.svg)](https://github.com/MatthewK84/mc-conformal-options/actions/workflows/pages.yml)
+[![Checks and deploy](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml/badge.svg)](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml)
 
-**[Open the live demo](https://matthewk84.github.io/mc-conformal-options/)**. It runs in your browser, with no server.
+**[Open the live demo](https://matthewk84.github.io/PathFabric/)**. It runs in your browser, with no server.
 
 Exotic option pricing in Rust, built around one question: **how little computing does a trustworthy price need?**
 
 Most speed claims count paths per second. This project counts the time to reach a fixed pricing error, and every payoff has a reference price with no sampling noise. The next step is the same pricer in VHDL on an FPGA. [The roadmap](#roadmap) shows what is built and what is planned.
 
-[![Demo: a price estimate narrowing as paths are added, with Greeks and simulated paths](docs/demo.png)](https://matthewk84.github.io/mc-conformal-options/)
+[![Demo: a price estimate narrowing as paths are added, with Greeks and simulated paths](docs/demo.png)](https://matthewk84.github.io/PathFabric/)
 
 ## What it shows
 
@@ -35,7 +35,7 @@ An arithmetic Asian call with 50 observation dates, on one thread. The last colu
 | **This engine** | Yes | 12.7 ms | 0.0016 | 31 ms |
 
 - **The control variate matters most.** It cuts the time to a fixed error by more than 1,000 times in this engine.
-- **The lead over NumPy is small, at about 1.3 times.** [Issue 8](https://github.com/MatthewK84/mc-conformal-options/issues/8) covers vectorizing the engine.
+- **The lead over NumPy is small, at about 1.3 times.** [Issue 8](https://github.com/MatthewK84/PathFabric/issues/8) covers vectorizing the engine.
 - **QuantLib solves a more general problem.** It supports arbitrary rate and volatility curves, which costs time. Its control variate also uses a fixed coefficient, where the other two fit one.
 
 Measured on an Intel Xeon at 2.10 GHz as the median of 41 runs. Versions: Python 3.13.18, NumPy 2.5.3, QuantLib 1.44.1 and Rust 1.100.1. Reproduce the table with:
@@ -88,7 +88,7 @@ Conformal prediction is worth its cost for short runs and barrier Greeks, and ad
 |---|---|
 | Rust engine, variance reduction, Greeks and reference prices | Done |
 | Browser demo and benchmarks against NumPy and QuantLib | Done |
-| [Faster Rust engine](https://github.com/MatthewK84/mc-conformal-options/issues/8), as a fair rival for hardware | Planned |
+| [Faster Rust engine](https://github.com/MatthewK84/PathFabric/issues/8), as a fair rival for hardware | Planned |
 | Fixed-point Rust model, showing how many bits a correct price needs | Planned |
 | VHDL pricer that matches the fixed-point model bit for bit | Planned |
 | Time and energy per price on a Zybo Z7-20 board | Planned |
@@ -110,7 +110,7 @@ The crate is not on crates.io. Add it from the repository:
 
 ```toml
 [dependencies]
-pathfabric = { git = "https://github.com/MatthewK84/mc-conformal-options" }
+pathfabric = { git = "https://github.com/MatthewK84/PathFabric" }
 ```
 
 ```rust

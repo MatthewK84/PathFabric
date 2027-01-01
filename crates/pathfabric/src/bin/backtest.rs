@@ -34,7 +34,7 @@ single years at 99% are weak evidence.
 const QUESTION: &str = "
 ## Does conformal add anything to filtered historical simulation?
 
-[Issue 19](https://github.com/MatthewK84/mc-conformal-options/issues/19) set the rule before any
+[Issue 19](https://github.com/MatthewK84/PathFabric/issues/19) set the rule before any
 results existed. Conformal adds something if at least one conformal rule does either of these from
 2008 to 2026:
 
