@@ -55,7 +55,8 @@ A different checksum means that a price was revised after January 1, 2027.
 cargo run --release --bin backtest -- data/eurusd.csv data/brent.csv docs/backtest.json docs/backtest.md
 pip install -r reference/requirements-dev.txt
 python3 reference/plot_backtest.py
+python3 reference/check_backtest.py
 ```
 
-The tests recompute the euro results on every push. They can't check Brent, because its prices aren't
-here.
+The last command recomputes every result without the Rust code. GitHub runs it for the euro on every
+push. It can't check Brent there, because those prices aren't in the repository.

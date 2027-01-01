@@ -17,7 +17,7 @@ This project recalibrates it with conformal prediction, then measures the result
 4. **The standard interval is often good enough.** It fails mainly for unlikely payoffs at low path counts, where coverage falls as low as 63%. By about 2,000 paths, it averages 89%.
 5. **A better estimator can beat a better interval.** For barrier options, the largest gain came from steering paths toward the barrier. Recalibrating the error bar had only masked the problem.
 6. **Barrier Greeks need recalibration most.** At 128 paths, standard 90% intervals hold the true Greek 64% of the time on average. Conformal intervals hold it 90% of the time.
-7. **On real prices, a simple rival beats conformal.** Conformal limits held up better than the usual rolling-window methods in 2008. A normal model with fast-moving volatility still scored best over 19 years of euro and oil prices.
+7. **On real prices, tracking volatility matters more than conformal.** Scaling past losses by fast volatility improved the score in 19 of 20 comparisons. Conformal then brought 99% breach rates slightly closer to target, without improving the score.
 
 ## Results
 
@@ -109,26 +109,41 @@ Coverage averaged over groups, with the worst group in brackets:
 
 Everything above uses simulated data. This backtest sets a one-day loss limit for each trading day from 2008 to 2026, for the euro and for Brent crude oil. All settings were fixed before any results were seen.
 
+Each method reads past losses in one of two ways:
+
+- **Raw:** the last 500 losses as they are.
+- **Filtered:** each loss is divided by the volatility known that morning. The limit is then multiplied by today's volatility. Filtered historical simulation dates from the 1990s and is the rival to beat.
+
 ![Breaches of each loss limit compared with the expected number, by method and period](docs/backtest.png)
 
-Each cell shows breaches over the full period, then the score. Breaches should be close to the expected number. Lower scores are better.
+**Does conformal add anything to filtered historical simulation?** Barely. [Issue 19](https://github.com/MatthewK84/mc-conformal-options/issues/19) set the rule before any results existed, and the rule says yes:
+
+- **Two conformal methods pass every 99% breach test in both markets.** Filtered historical simulation fails one of its six, with p = 0.048. One breach fewer and it would have passed.
+- **No conformal method scores better.** After adjusting for 12 comparisons, four are significantly worse and none is better.
+- **The gain is a small rank correction.** A 99% limit read from 500 past losses is breached 1.2% of the time even in a steady market. Conformal uses the next larger loss, which makes it 1.0%.
+- **Other settings can flip the answer.** With slower volatility or a 750-day window, filtered historical simulation passes too.
+
+Each cell shows breaches from 2008 to 2026, then the score. Breaches should be close to the expected number. Lower scores are better.
 
 | Method | Euro, 95% | Euro, 99% | Brent, 95% | Brent, 99% |
 |---|---|---|---|---|
 | *Expected breaches* | *243* | *49* | *240* | *48* |
-| Normal | 239, 6.38 | 99, 2.04 | 259, 31.50 | 111, 11.78 |
-| **Normal, fast volatility** | 255, **5.95** | 91, **1.79** | 277, **27.07** | 84, **8.68** |
-| Historical simulation | 262, 6.34 | 60, 1.91 | 281, 30.71 | 86, 11.22 |
-| Recency-weighted conformal | 214, 6.09 | 17, 2.18 | 211, 28.63 | 25, 11.66 |
-| Adaptive conformal | 241, 6.22 | 45, 8.78 | 245, 29.59 | 49, 14.24 |
+| Historical simulation, raw | 262, 6.34 | 60, 1.91 | 281, 30.71 | 86, 11.22 |
+| Adaptive conformal, raw | 241, 6.22 | 45, 8.78 | 245, 29.59 | 49, 14.24 |
+| Normal, filtered | 255, **5.95** | 91, 1.79 | 277, **27.07** | 84, 8.68 |
+| Historical simulation, filtered | 264, 5.99 | 63, **1.76** | 243, 27.30 | 55, **8.55** |
+| Conformal, filtered | 252, 6.01 | 55, 1.78 | 234, 27.38 | 49, 8.64 |
+| Recency-weighted conformal, filtered | 215, 6.07 | 20, 2.31 | 212, 27.81 | 23, 10.40 |
+| Adaptive conformal, filtered | 245, 6.05 | 48, 4.59 | 237, 27.62 | 49, 10.96 |
 
-- **Conformal loses on score.** Fast volatility has the best score in 11 of 12 settings. The exception, Brent in 2008 at 99%, is within chance.
-- **Fast volatility has its own flaw.** At 99%, its limits were breached 75% to 87% more often than they should be.
-- **Adaptive conformal is the only method that passes every test at 99% over the full period.** The price is high. On 6% to 7% of days, it could not name any limit short of the whole position.
+- **Filtering matters most in a crisis.** In 2008, the euro breached its 95% historical simulation limit 41 times raw and 18 times filtered. About 13 were expected.
+- **The normal shape fails in the tail.** Even with filtering, its 99% limits were breached 75% to 87% more often than they should be.
+- **Adaptive conformal is accurate but costly.** On about 3% of days at 99%, even the filtered version could not name a limit short of the whole position.
 - **Recency weights are too cautious at 99%.** They leave about 113 effective days, so the limit sits near the worst recent loss.
-- **Conformal beat rolling windows in 2008, but not clearly in 2020.** In 2008, the euro breached its 95% limits 21 times with either conformal method, 36 times with the normal model and 41 times with historical simulation. About 13 were expected.
 
-[docs/backtest.md](docs/backtest.md) has Kupiec and Christoffersen tests for every setting, with 2008 and 2020 shown separately.
+[docs/backtest.md](docs/backtest.md) has every test for all ten methods, with 2008 and 2020 shown separately.
+
+**This is not a new method.** Filtered conformal is filtered historical simulation with one rank added. Hull and White (1998) and Barone-Adesi, Giannopoulos and Vosper (1999) scaled past losses by volatility. Boudoukh, Richardson and Whitelaw (1998) weighted recent losses more. Al-Mashumah and Dani (2026) published conformal intervals on volatility-scaled returns with the same decay and window. Aich, Aich and Jain (2025) also found that volatility models usually score better than conformal, and Schmitt (2026) calibrated several risk models with conformal methods.
 
 Sources: European Central Bank (ECB), euro foreign exchange reference rates. U.S. Energy Information Administration, Crude Oil Prices: Brent - Europe [DCOILBRENTEU], retrieved from FRED, Federal Reserve Bank of St. Louis, January 1, 2027, with underlying prices from Refinitiv, an LSEG business. [data/README.md](data/README.md) lists the terms, changes and download steps.
 
@@ -163,7 +178,7 @@ python3 reference/benchmark.py
 - **Variance reduction:** antithetic pairs and control variates.
 - **Greeks:** delta, gamma and vega, each with a standard error and a conformal interval.
 - **Intervals:** split conformal for prices, Greeks and outcomes, a recency-weighted version for drifting data, and skewness, Student t and bootstrap corrections that need no calibration.
-- **Value at Risk backtest:** five methods on any CSV of daily prices, with Kupiec and Christoffersen tests.
+- **Value at Risk backtest:** ten methods on any CSV of daily prices, with Kupiec, Christoffersen and Diebold-Mariano tests.
 - **Reproducible:** one seed gives the same result at any thread count.
 
 ## Use the library
@@ -309,7 +324,7 @@ Greek intervals repeat these steps for delta, gamma and vega separately.
 - **Nearly worthless contracts are excluded.** The population holds contracts worth at least 0.01% of spot. Including the rest flatters conformal, because the normal interval collapses to zero width on them.
 - **Conformal does not fix a wrong model.** A 90% interval calibrated at 20% volatility covers 73% of outcomes at 30%, and 58% at 40%.
 - **Recency weights carry no exact guarantee.** Their recovery is measured here, not proven.
-- **The backtest covers two markets.** Both are one-day, single-asset positions. Results for single years at 99% rest on two or three expected breaches.
+- **The backtest covers two markets.** Both are one-day, single-asset positions. Results for single years at 99% rest on two or three expected breaches, and the full-period comparison turns on a handful.
 - **Expected shortfall has no coverage claim.** It is a tail average, and conformal coverage concerns single outcomes.
 - **Short runs say little about far-barrier Greeks.** The intervals have the right coverage but are too wide to use. Plan on 2,048 paths at the 90% level and 4,096 at 99%.
 - **Gamma for Asian options is noisier.** It still uses a likelihood ratio on the first step.
@@ -328,16 +343,25 @@ Greek intervals repeat these steps for delta, gamma and vega separately.
 
 ## References
 
+- Aich, Aich and Jain (2025), [*Temporal conformal prediction: rolling calibration for financial risk forecasting*](https://arxiv.org/abs/2507.05470).
+- Al-Mashumah and Dani (2026), [*Conformal prediction intervals for daily equity returns under volatility regimes*](https://ojs.uajy.ac.id/index.php/jbi/article/download/15190/4690).
 - Barber, Candes, Ramdas and Tibshirani (2023), *Conformal prediction beyond exchangeability*.
+- Barone-Adesi, Giannopoulos and Vosper (1999), [*VaR without correlations for portfolios of derivative securities*](https://core.ac.uk/download/20642445.pdf).
+- Boudoukh, Richardson and Whitelaw (1998), *The best of both worlds*.
 - Broadie, Glasserman and Kou (1997), *A continuity correction for discrete barrier options*.
 - Carverhill and Clewlow (1990), *Flexible convolution*.
 - Christoffersen (1998), *Evaluating interval forecasts*.
+- Diebold and Mariano (1995), *Comparing predictive accuracy*.
 - Gibbs and Candes (2021), *Adaptive conformal inference under distribution shift*.
 - Glasserman and Staum (2001), *Conditioning on one-step survival for barrier option simulations*.
 - Glasserman (2003), *Monte Carlo Methods in Financial Engineering*.
 - Hall (1992), *On the removal of skewness by transformation*. Source of the skewness correction.
+- Holm (1979), *A simple sequentially rejective multiple test procedure*.
+- Hull and White (1998), [*Incorporating volatility updating into the historical simulation method for value-at-risk*](https://www.risk.net/journal-of-risk/2161156/incorporating-volatility-updating-into-the-historical-simulation-method-for-value-at-risk).
 - J.P. Morgan and Reuters (1996), *RiskMetrics technical document*. Source of the fast volatility model.
 - Kupiec (1995), *Techniques for verifying the accuracy of risk measurement models*.
+- Newey and West (1987), *A simple, positive semi-definite, heteroskedasticity and autocorrelation consistent covariance matrix*.
+- Schmitt (2026), [*Taming tail risk in financial markets: conformal calibration for nonstationary portfolio VaR*](https://arxiv.org/abs/2602.03903).
 - Vovk, Gammerman and Shafer (2005), *Algorithmic Learning in a Random World*. Source of group-conditional conformal prediction.
 
 ## License

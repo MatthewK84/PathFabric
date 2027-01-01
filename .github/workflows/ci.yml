@@ -39,6 +39,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Check that every implementation matches the reference price
         run: python reference/benchmark.py --repeats 3
+      - name: Recompute the published euro backtest in Python
+        run: python reference/check_backtest.py
 
   web:
     runs-on: ubuntu-latest

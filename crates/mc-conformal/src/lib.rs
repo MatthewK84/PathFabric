@@ -31,6 +31,7 @@ mod estimator;
 pub mod experiments;
 mod greeks;
 pub mod history;
+pub mod hypothesis;
 pub mod intervals;
 mod jet;
 mod market;

@@ -6,6 +6,12 @@ pub(crate) fn count(n: usize) -> f64 {
     u32::try_from(n).map_or(f64::from(u32::MAX), f64::from)
 }
 
+/// Average of a sample.
+#[must_use]
+pub(crate) fn mean(sample: &[f64]) -> f64 {
+    sample.iter().sum::<f64>() / count(sample.len())
+}
+
 /// Smallest `k` in `1..=n` with `k >= target`, or `None` when `target > n`.
 ///
 /// The tolerance absorbs rounding such as `1000 * 0.9 = 900.0000000000001`.
