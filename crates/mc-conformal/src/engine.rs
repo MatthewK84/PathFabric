@@ -1,13 +1,12 @@
 //! Monte Carlo pricing.
 
-use crate::analytic::{
-    arithmetic_average_forward, black_scholes_call, geometric_asian_call, norm_quantile,
-};
+use crate::analytic::norm_quantile;
 use crate::error::{EngineError, in_range};
-use crate::market::{Contract, Market, Payoff, Scheme, SimConfig};
+use crate::estimator::Estimator;
+use crate::market::{Contract, Market, SimConfig};
 use crate::numeric::{Moments, count};
 use crate::parallel::{CHUNK_UNITS, map_chunks};
-use crate::paths::{PathSummary, Stepper, payoff_value};
+use crate::paths::{Stepper, payoff_value};
 use crate::rng::{Purpose, fill_normals, stream};
 
 /// Score floor at one path, as a fraction of spot.
@@ -77,55 +76,16 @@ pub struct Outcomes {
     pub payoff: Vec<f64>,
 }
 
-/// Control variate value for one path, discounted.
-fn control_value(contract: &Contract, path: &PathSummary) -> f64 {
-    match contract.payoff {
-        Payoff::EuropeanCall | Payoff::EuropeanPut => path.terminal,
-        Payoff::AsianArithmeticCall => (path.geometric - contract.strike).max(0.0),
-        Payoff::AsianGeometricCall => path.arithmetic,
-        Payoff::UpAndOutCall { .. } => (path.terminal - contract.strike).max(0.0),
-    }
-}
-
-/// Known mean of [`control_value`] after discounting.
-fn control_mean(market: &Market, contract: &Contract, steps: u32) -> f64 {
-    let (strike, maturity) = (contract.strike, contract.maturity);
-    match contract.payoff {
-        Payoff::EuropeanCall | Payoff::EuropeanPut => market.spot,
-        Payoff::AsianArithmeticCall => geometric_asian_call(market, strike, maturity, steps),
-        Payoff::AsianGeometricCall => {
-            contract.discount(market) * arithmetic_average_forward(market, maturity, steps)
-        }
-        Payoff::UpAndOutCall { .. } => black_scholes_call(market, strike, maturity),
-    }
-}
-
-fn check(market: &Market, contract: &Contract, config: &SimConfig) -> Result<(), EngineError> {
-    contract.validate(market)?;
-    config.validate()?;
-    if config.variance.control && config.scheme == Scheme::Euler {
-        return Err(EngineError::Unsupported(
-            "control variates need the exact scheme, where the control mean is known",
-        ));
-    }
-    Ok(())
-}
-
-fn chunk_moments(market: &Market, contract: &Contract, config: &SimConfig) -> Vec<Moments> {
-    let stepper = Stepper::new(market, contract.maturity, config);
-    let discount = contract.discount(market);
-    let observe = |path: &PathSummary| {
-        (discount * payoff_value(contract, path), discount * control_value(contract, path))
-    };
+fn chunk_moments(estimator: &Estimator, config: &SimConfig) -> Vec<Moments> {
     map_chunks(config.units(), |chunk, units| {
         let mut rng = stream(config.seed, Purpose::Price, chunk);
         let mut normals: Vec<f64> = (0..config.steps).map(|_| 0.0).collect();
         let mut moments = Moments::default();
         for _ in 0..units {
             fill_normals(&mut rng, &mut normals);
-            let (mut y, mut x) = observe(&stepper.summarize(&normals, 1.0));
+            let (mut y, mut x) = estimator.observe(&normals, 1.0);
             if config.variance.antithetic {
-                let (y_mirror, x_mirror) = observe(&stepper.summarize(&normals, -1.0));
+                let (y_mirror, x_mirror) = estimator.observe(&normals, -1.0);
                 y = f64::midpoint(y, y_mirror);
                 x = f64::midpoint(x, x_mirror);
             }
@@ -145,11 +105,10 @@ pub fn price(
     contract: &Contract,
     config: &SimConfig,
 ) -> Result<Estimate, EngineError> {
-    check(market, contract, config)?;
-    let total = chunk_moments(market, contract, config)
-        .into_iter()
-        .fold(Moments::default(), Moments::merge);
-    Ok(summarize(market, contract, config, &total, config.paths))
+    let estimator = Estimator::new(market, contract, config)?;
+    let total =
+        chunk_moments(&estimator, config).into_iter().fold(Moments::default(), Moments::merge);
+    Ok(summarize(market, &estimator, &total, config.paths))
 }
 
 /// Price a contract at a series of growing path counts from one simulation.
@@ -165,7 +124,7 @@ pub fn price_series(
     config: &SimConfig,
     checkpoints: &[u32],
 ) -> Result<Vec<Estimate>, EngineError> {
-    check(market, contract, config)?;
+    let estimator = Estimator::new(market, contract, config)?;
     let chunk_paths = CHUNK_UNITS * if config.variance.antithetic { 2 } else { 1 };
     let bad = |&&p: &&u32| p == 0 || p > config.paths || !p.is_multiple_of(chunk_paths);
     if let Some(&point) = checkpoints.iter().find(bad) {
@@ -178,28 +137,19 @@ pub fn price_series(
     let mut running = Moments::default();
     let mut done = 0;
     let mut series = Vec::with_capacity(checkpoints.len());
-    for moments in chunk_moments(market, contract, config) {
+    for moments in chunk_moments(&estimator, config) {
         running = running.merge(moments);
         done += chunk_paths;
         if checkpoints.contains(&done) {
-            series.push(summarize(market, contract, config, &running, done));
+            series.push(summarize(market, &estimator, &running, done));
         }
     }
     Ok(series)
 }
 
-fn summarize(
-    market: &Market,
-    contract: &Contract,
-    config: &SimConfig,
-    moments: &Moments,
-    paths: u32,
-) -> Estimate {
-    let (price, std_error) = if config.variance.control {
-        moments.controlled(control_mean(market, contract, config.steps))
-    } else {
-        moments.plain()
-    };
+fn summarize(market: &Market, estimator: &Estimator, moments: &Moments, paths: u32) -> Estimate {
+    let (price, std_error) =
+        estimator.control_mean().map_or_else(|| moments.plain(), |mean| moments.controlled(mean));
     let floor = FLOOR_AT_ONE_PATH * market.spot / f64::from(paths).sqrt();
     Estimate { price, std_error, paths, score_scale: std_error + floor }
 }

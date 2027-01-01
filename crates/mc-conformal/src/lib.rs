@@ -25,6 +25,7 @@ pub mod calibration;
 pub mod conformal;
 mod engine;
 mod error;
+mod estimator;
 pub mod experiments;
 mod greeks;
 mod market;
