@@ -79,13 +79,16 @@ The FPGA design prices arithmetic Asian calls with the same control variate, in 
 
 | Same contract, same 0.001 standard error | Time | Energy |
 |---|---|---|
-| Rust, one thread | 7.7 ms | Not measured yet |
-| Rust, two threads | 3.9 ms | Not measured yet |
+| Rust, one thread | 7.7 ms | |
+| Rust, one thread, built for AVX2 | 4.5 ms | Being measured |
+| Rust, two threads, built for AVX2 | 2.3 ms | Being measured |
 | **FPGA, eight pipelines at 125 MHz** | **2.5 ms** | **4.9 mJ, whole board** |
 
 The board also ran for 30 minutes and 3,350 pricings without one wrong bit, using 44% of the chip's multipliers. [docs/board-results.md](docs/board-results.md) has every measurement.
 
-**The FPGA does not clearly win on time.** A CPU with four or more cores would probably be faster. The FPGA figures also leave out loading the contract, which is slow over the board's USB cable. Energy may be another story: to match 4.9 mJ, one CPU thread would have to draw under 0.64 W. A measured CPU figure comes next. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
+**The FPGA does not win on time.** Two threads already match it when the engine is built for AVX2, the vector instructions in most processors since about 2015. The digits stay the same. The FPGA figures also leave out loading the contract, which is slow over the board's USB cable.
+
+**Energy may be another story.** To match 4.9 mJ, one CPU thread would have to draw under 1.1 W. [docs/energy-guide.md](docs/energy-guide.md) measures that on a Windows laptop. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
 
 ### Can you trust the error bar?
 

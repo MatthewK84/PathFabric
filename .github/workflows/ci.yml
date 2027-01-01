@@ -35,6 +35,24 @@ jobs:
       - name: Simulate the VHDL against the Rust model
         run: hw/sim/run.sh
 
+  laptop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CARGO_HOME: ${{ github.workspace }}\..\fresh\cargo
+      RUSTUP_HOME: ${{ github.workspace }}\..\fresh\rustup
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Follow docs/energy-guide.md on a clean path
+        shell: cmd
+        run: |
+          set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\WindowsPowerShell\v1.0"
+          curl -sSfL -o "%TEMP%\rustup-init.exe" https://win.rustup.rs/x86_64 || exit /b 1
+          "%TEMP%\rustup-init.exe" -y --default-host x86_64-pc-windows-gnu --profile minimal || exit /b 1
+          set "PATH=%PATH%;%CARGO_HOME%\bin"
+          powershell -ExecutionPolicy Bypass -File reference\energy.ps1 check || exit /b 1
+          findstr /c:"all threads, " /c:"mean  all threads" energy-results\summary.txt || exit /b 1
+
   reference:
     runs-on: ubuntu-latest
     timeout-minutes: 15

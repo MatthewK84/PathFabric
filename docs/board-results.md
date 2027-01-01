@@ -9,6 +9,7 @@ Built with Vivado 2025.2.
 |---|---|
 | 25 contracts, every running sum | Same integers as the Rust model on all eight lanes |
 | 30-minute soak | 134 rounds, 3,350 pricings, no mismatches |
+| Repeat after ten minutes switched off | Starts at 38.4 C, and every sum is the same again |
 | Chip temperature | Level at 47.6 C after 30 minutes |
 
 Every price is within two standard errors of its reference, which has no sampling noise. This table
@@ -84,7 +85,6 @@ pricing, times 2.5 ms. It leaves out the time to load a contract.
 ## Logs
 
 - [`hw/results/board_log.txt`](../hw/results/board_log.txt): every sum and clock count.
+- [`hw/results/board_log_cold.txt`](../hw/results/board_log_cold.txt): the same after a cold start.
 - [`hw/results/soak.txt`](../hw/results/soak.txt): mismatches and temperature for each round.
 - [`hw/results/power.txt`](../hw/results/power.txt): the three power readings.
-
-A repeat from a cold start is still to come.

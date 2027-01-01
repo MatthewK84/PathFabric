@@ -109,7 +109,7 @@ def main() -> int:
     if repeats < 1:
         parser.error("--repeats must be at least 1")
     rust: list[str] = ["cargo", "run", "--quiet", "--release", "--locked", "--package"]
-    rust += ["pathfabric", "--example", "benchmark", "--", str(repeats)]
+    rust += ["pathfabric", "--bin", "benchmark", "--", str(repeats)]
     python: list[str] = [sys.executable, str(HERE / "time_python.py"), str(repeats)]
     lines: list[str] = run(python) + [f"rust {line}" for line in run(rust)]
     lines += [f"rust_all {line}" for line in run(rust, {})]
