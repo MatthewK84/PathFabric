@@ -76,7 +76,7 @@ These figures use 8,192 paths and a barrier 30% above spot. Across five test con
 
 The FPGA design prices arithmetic Asian calls with the same control variate, in integers only. A fixed-point Rust model sets the width of every number and supplies the tests. The VHDL returns the same integers on all 25 test contracts.
 
-**This is simulated, not measured.** With eight pipelines at 125 MHz, the benchmark contract should take 2.5 ms, against 31 ms for the Rust engine on one thread. The board has not confirmed the clock speed yet. [docs/hardware.md](docs/hardware.md) explains the design and how to run it.
+**This is simulated, not measured.** With eight pipelines at 125 MHz, the benchmark contract should take 2.5 ms, against 31 ms for the Rust engine on one thread. The board has not confirmed the clock speed yet. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
 
 ### Can you trust the error bar?
 

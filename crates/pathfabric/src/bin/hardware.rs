@@ -15,7 +15,8 @@ use std::{env, fs};
 use pathfabric::analytic::{geometric_asian_call, norm_quantile};
 use pathfabric::calibration::{PayoffKind, STANDARD_BOX};
 use pathfabric::hardware::{
-    Design, Job, NormalTable, Plan, PowerTable, Random, SLOPE_BITS, Sums, Widths, uniform,
+    Design, Job, MAX_STEPS, NormalTable, Plan, PowerTable, Random, SLOPE_BITS, Sums, Widths,
+    uniform,
 };
 use pathfabric::{Contract, EngineError, Market, Payoff, reference_price};
 
@@ -32,8 +33,11 @@ const WIDEST: Widths = Widths { normal: 20, log: 26, price: 20 };
 
 /// Pipelines on the board.
 const BOARD_LANES: u32 = 8;
-/// Paths per lane on the board. The benchmark's error is then close to 0.001.
+/// Paths per lane for most board contracts. The benchmark's error is then close
+/// to 0.001.
 const BOARD_PATHS: u32 = 6_250;
+/// Paths per lane for the long run, which takes 0.4 seconds.
+const LONG_PATHS: u32 = 1_000_000;
 /// Pipelines in the simulated register test.
 const TEST_LANES: u32 = 3;
 /// Contracts in that test.
@@ -302,21 +306,37 @@ fn register_file(jobs: &[(Job, u32)], lanes: u32) -> Result<String, EngineError>
     Ok(text)
 }
 
-/// Contracts for the board: the benchmark, then random ones, with their prices.
-fn board_contracts() -> Result<Vec<(Market, Contract)>, EngineError> {
-    let mut pairs = vec![benchmark()];
+/// One contract for the board.
+struct BoardCase {
+    market: Market,
+    contract: Contract,
+    steps: u32,
+    /// Paths in each lane.
+    paths: u32,
+}
+
+/// The benchmark, random contracts, the shortest and longest paths, and the
+/// benchmark again for long enough to measure power.
+fn board_cases() -> Result<Vec<BoardCase>, EngineError> {
+    let (market, contract) = benchmark();
+    let case = |steps, paths| BoardCase { market, contract, steps, paths };
+    let mut cases = vec![case(STEPS, BOARD_PATHS)];
     for index in 0..TEST_CONTRACTS {
         let draw = STANDARD_BOX.draw(PayoffKind::AsianArithmeticCall, STEPS, SEED, index)?;
-        pairs.push((draw.market, draw.contract));
+        let (market, contract) = (draw.market, draw.contract);
+        cases.push(BoardCase { market, contract, steps: STEPS, paths: BOARD_PATHS });
     }
-    Ok(pairs)
+    cases.extend([1, 12, MAX_STEPS].map(|steps| case(steps, BOARD_PATHS)));
+    cases.push(case(STEPS, LONG_PATHS));
+    Ok(cases)
 }
 
 fn board(path: &str) -> Outcome<()> {
-    let jobs = board_contracts()?
+    let jobs = board_cases()?
         .iter()
-        .map(|(market, contract)| {
-            Plan::new(market, contract, STEPS, Widths::BUILT).map(|plan| (plan.job, BOARD_PATHS))
+        .map(|case| {
+            Plan::new(&case.market, &case.contract, case.steps, Widths::BUILT)
+                .map(|plan| (plan.job, case.paths))
         })
         .collect::<Result<Vec<(Job, u32)>, EngineError>>()?;
     fs::write(path, register_file(&jobs, BOARD_LANES)?)?;
@@ -325,7 +345,7 @@ fn board(path: &str) -> Outcome<()> {
 
 /// Sums and clocks of one contract, from lines of `job lane clocks` and five
 /// words of sums.
-fn read_log(text: &str, job: usize) -> Outcome<(Sums, f64)> {
+fn read_log(text: &str, job: usize, paths: u32) -> Outcome<(Sums, f64)> {
     let mut found = (Sums::default(), 0.0);
     for line in text.lines().filter(|line| !line.starts_with('#')) {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -343,7 +363,7 @@ fn read_log(text: &str, job: usize) -> Outcome<(Sums, f64)> {
         // The high word of the total carries its sign.
         let high = if high >> 31 == 1 { high - (1 << 32) } else { high };
         let lane = Sums {
-            paths: BOARD_PATHS,
+            paths,
             total: (high << 32) + low,
             squares: (top << 64) + (middle << 32) + bottom,
         };
@@ -355,30 +375,37 @@ fn read_log(text: &str, job: usize) -> Outcome<(Sums, f64)> {
 fn price_log(path: &str) -> Outcome<()> {
     let text = fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
     println!(
-        "| Strike | Volatility | Rate | Years | Board price | Standard error | Reference | Gap in errors | Time |"
+        "| Strike | Volatility | Rate | Years | Dates | Paths | Board price | Standard error \
+         | Reference | Gap in errors | Time |"
     );
-    println!("|---|---|---|---|---|---|---|---|---|");
-    for (index, (market, contract)) in board_contracts()?.iter().enumerate() {
-        let (sums, clocks) = read_log(&text, index)?;
-        if sums.paths != BOARD_LANES * BOARD_PATHS {
+    println!("|---|---|---|---|---|---|---|---|---|---|---|");
+    for (index, case) in board_cases()?.iter().enumerate() {
+        let (sums, clocks) = read_log(&text, index, case.paths)?;
+        if sums.paths != BOARD_LANES * case.paths {
             return Err(format!("contract {index} is incomplete").into());
         }
-        let got = Plan::new(market, contract, STEPS, Widths::BUILT)?.price(&sums);
-        let truth = reference_price(market, contract, STEPS)?;
-        println!(
-            "| {:.2} | {:.1}% | {:.1}% | {:.2} | {:.4} | {:.4} | {:.4} | {:+.1} | {:.2} ms |",
-            contract.strike,
-            100.0 * market.vol,
-            100.0 * market.rate,
-            contract.maturity,
-            got.price,
-            got.std_error,
-            truth,
-            (got.price - truth) / got.std_error,
-            1e3 * clocks / BOARD_CLOCK
-        );
+        println!("{}", price_row(case, &sums, clocks)?);
     }
     Ok(())
+}
+
+fn price_row(case: &BoardCase, sums: &Sums, clocks: f64) -> Result<String, EngineError> {
+    let BoardCase { market, contract, steps, .. } = case;
+    let got = Plan::new(market, contract, *steps, Widths::BUILT)?.price(sums);
+    let truth = reference_price(market, contract, *steps)?;
+    Ok(format!(
+        "| {:.2} | {:.1}% | {:.1}% | {:.2} | {steps} | {} | {:.5} | {:.5} | {:.5} | {:+.1} | {:.2} ms |",
+        contract.strike,
+        100.0 * market.vol,
+        100.0 * market.rate,
+        contract.maturity,
+        sums.paths,
+        got.price,
+        got.std_error,
+        truth,
+        (got.price - truth) / got.std_error,
+        1e3 * clocks / BOARD_CLOCK
+    ))
 }
 
 fn vectors(folder: &str) -> Outcome<()> {

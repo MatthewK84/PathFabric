@@ -70,32 +70,8 @@ random generator matches the published one.
 
 ## Build it and run it
 
-You need Vivado and a Zybo Z7-20. The free edition supports its chip. Keep the repository in a short
-folder such as `C:\pathfabric`, because Windows limits the length of Vivado's file names.
-
-1. Open the **Vivado Tcl Shell** from the Start menu, then go to the repository folder.
-2. Build the bitstream:
-
-   ```sh
-   vivado -mode batch -source hw/vivado/build.tcl
-   ```
-
-   This writes `pathfabric.bit`, `utilization.txt`, `timing.txt` and `power.txt` to
-   `hw/vivado/out`. It stops if timing fails at 125 MHz.
-3. Connect the board's **PROG/UART** port by USB, set the programming jumper to JTAG, and switch the
-   board on.
-4. Run 21 contracts:
-
-   ```sh
-   vivado -mode batch -source hw/vivado/run.tcl
-   ```
-
-   This compares each lane's sums with the Rust model and writes `hw/vivado/board_log.txt`.
-5. Turn the log into prices, on any computer with Rust:
-
-   ```sh
-   cargo run --release --bin hardware -- price hw/vivado/board_log.txt
-   ```
+[board-guide.md](board-guide.md) goes through the build, five tests on the board and a power
+measurement, step by step.
 
 ## Related work
 
