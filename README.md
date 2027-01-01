@@ -77,13 +77,15 @@ These figures use 8,192 paths and a barrier 30% above spot. Across five test con
 
 The FPGA design prices arithmetic Asian calls with the same control variate, in integers only. A fixed-point Rust model sets the width of every number and supplies the tests. The VHDL returns the same integers on all 25 test contracts, in simulation and on a Zybo Z7-20 board.
 
-| Same contract, same 0.001 standard error | Time |
-|---|---|
-| Rust, one thread | 7.7 ms |
-| Rust, two threads | 3.9 ms |
-| **FPGA, eight pipelines at 125 MHz** | **2.5 ms** |
+| Same contract, same 0.001 standard error | Time | Energy |
+|---|---|---|
+| Rust, one thread | 7.7 ms | Not measured yet |
+| Rust, two threads | 3.9 ms | Not measured yet |
+| **FPGA, eight pipelines at 125 MHz** | **2.5 ms** | **4.9 mJ, whole board** |
 
-**This is not a clear win for the FPGA.** A CPU with four or more cores would probably be faster. The FPGA time also leaves out loading the contract, which is slow over the board's USB cable. The fairer question is energy per price, and those readings come next. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
+The board also ran for 30 minutes and 3,350 pricings without one wrong bit, using 44% of the chip's multipliers. [docs/board-results.md](docs/board-results.md) has every measurement.
+
+**The FPGA does not clearly win on time.** A CPU with four or more cores would probably be faster. The FPGA figures also leave out loading the contract, which is slow over the board's USB cable. Energy may be another story: to match 4.9 mJ, one CPU thread would have to draw under 0.64 W. A measured CPU figure comes next. [docs/hardware.md](docs/hardware.md) explains the design, and [docs/board-guide.md](docs/board-guide.md) tests it on a board step by step.
 
 ### Can you trust the error bar?
 
@@ -107,9 +109,9 @@ Conformal prediction is worth its cost for short runs and barrier Greeks, and ad
 | [Faster Rust engine](#batches), as a fair rival for hardware | Done |
 | [Fixed-point Rust model](docs/hardware.md#how-many-bits), showing how many bits a correct price needs | Done |
 | [VHDL pricer](docs/hardware.md) that matches the fixed-point model bit for bit | Done |
-| [Vivado build](https://github.com/MatthewK84/PathFabric/issues/22) for a Zybo Z7-20 board | Meets 125 MHz with 0.15 ns to spare |
-| [Board run](https://github.com/MatthewK84/PathFabric/issues/23) | All 25 contracts match; longer tests under way |
-| [Time and energy per price](https://github.com/MatthewK84/PathFabric/issues/24) | Next |
+| [Vivado build](docs/board-results.md#chip-usage-and-timing) for a Zybo Z7-20 board | Done, at 125 MHz |
+| [Board run](docs/board-results.md) | Done, with no mismatches |
+| [Time and energy per price](https://github.com/MatthewK84/PathFabric/issues/24) | FPGA measured, CPU energy next |
 
 A CPU using all its cores may still win. The results will be published either way.
 

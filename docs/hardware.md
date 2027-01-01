@@ -4,8 +4,8 @@ The hardware prices one product: an arithmetic Asian call with up to 256 dates, 
 average as its control variate. It targets a Digilent Zybo Z7-20, which carries an AMD XC7Z020 chip.
 
 **Status: running on a board.** The eight-lane design meets 125 MHz with 0.15 ns to spare. On the
-Zybo, all 25 test contracts return the same integers as the Rust model. Longer tests and power
-readings are under way, and their logs will be added here.
+Zybo, 25 contracts and a 30-minute soak returned the same integers as the Rust model every time. One
+price costs 4.9 mJ for the whole board. [board-results.md](board-results.md) has every measurement.
 
 ![One pricing lane, from random bits to two running sums](pipeline.png)
 

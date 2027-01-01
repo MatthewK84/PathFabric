@@ -1,0 +1,5 @@
+# reading idle_amps busy_amps idle_watts busy_watts temperature_c
+1 0.3713 0.3912 1.8564 1.9561 47.9864
+2 0.3716 0.3913 1.8581 1.9567 48.2325
+3 0.3714 0.3915 1.8568 1.9573 48.6016
+# Watts assume a 5.0 V supply. They cover the whole board.
