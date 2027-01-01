@@ -7,26 +7,15 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::{env, fs};
 
+use mc_conformal::Variance;
 use mc_conformal::calibration::{MIN_PRICE_SHARE, PayoffKind, STANDARD_BOX, run_trial};
-use mc_conformal::conformal::{conformal_quantile, price_interval};
-use mc_conformal::{EngineError, Scheme, SimConfig, Variance};
+use mc_conformal::conformal::price_interval;
+use mc_conformal::tables::{CONTRACTS, LEVELS, METHODS, PATHS, STEPS, quantile_rows, settings};
 
-const STEPS: u32 = 50;
-const CALIBRATION_SEED: u64 = 1_001;
 const TEST_SEED: u64 = 2_002;
-const CALIBRATION_CONTRACTS: u32 = 999;
 const TEST_CONTRACTS: u32 = 2_000;
-const LEVELS: [f64; 4] = [0.8, 0.9, 0.95, 0.99];
-const PATHS: [u32; 10] = [128, 256, 512, 1_024, 2_048, 4_096, 8_192, 16_384, 32_768, 65_536];
 const TEST_PATHS: [u32; 4] = [128, 512, 2_048, 8_192];
 const TEST_LEVEL: f64 = 0.9;
-
-const METHODS: [(&str, Variance); 4] = [
-    ("plain", Variance { antithetic: false, control: false }),
-    ("antithetic", Variance { antithetic: true, control: false }),
-    ("control", Variance { antithetic: false, control: true }),
-    ("both", Variance { antithetic: true, control: true }),
-];
 
 /// Calibrated quantiles, indexed by path count and then by level.
 type Table = Vec<Vec<f64>>;
@@ -37,26 +26,6 @@ struct Coverage {
     conformal_width: f64,
     normal: f64,
     normal_width: f64,
-}
-
-fn settings(kind: PayoffKind, variance: Variance, paths: u32) -> SimConfig {
-    let steps = kind.monitoring_steps(STEPS);
-    SimConfig { paths, steps, seed: 0, scheme: Scheme::Exact, variance }
-}
-
-fn calibrate(kind: PayoffKind, variance: Variance) -> Result<Table, EngineError> {
-    let config = settings(kind, variance, 65_536);
-    let mut scores = vec![Vec::new(); PATHS.len()];
-    for index in 0..CALIBRATION_CONTRACTS {
-        let trial = run_trial(kind, &config, &PATHS, CALIBRATION_SEED, index)?;
-        for (column, estimate) in scores.iter_mut().zip(&trial.estimates) {
-            column.push(estimate.score(trial.truth));
-        }
-    }
-    scores
-        .iter()
-        .map(|column| LEVELS.iter().map(|level| conformal_quantile(column, *level)).collect())
-        .collect()
 }
 
 /// Measure both interval types at each test path count.
@@ -113,7 +82,7 @@ fn header() -> String {
     ]
     .join(",");
     format!(
-        "{{\"steps\":{STEPS},\"contracts\":{CALIBRATION_CONTRACTS},\"minPriceShare\":{MIN_PRICE_SHARE},\"levels\":{LEVELS:?},\
+        "{{\"steps\":{STEPS},\"contracts\":{CONTRACTS},\"minPriceShare\":{MIN_PRICE_SHARE},\"levels\":{LEVELS:?},\
          \"paths\":{PATHS:?},\"box\":{{{limits}}},\"tables\":{{"
     )
 }
@@ -168,7 +137,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for kind in PayoffKind::ALL {
         let mut methods = Vec::new();
         for (name, variance) in METHODS {
-            let table = calibrate(kind, variance)?;
+            let table = quantile_rows(kind, variance, &PATHS)?;
             let rows = validate(kind, variance, &table)?;
             record(&rows, kind.id(), name, &mut coverage, &mut markdown)?;
             methods.push(format!("\"{name}\":{}", table_json(&table)));

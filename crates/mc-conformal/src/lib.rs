@@ -33,6 +33,7 @@ mod parallel;
 mod paths;
 mod reference;
 mod rng;
+pub mod tables;
 
 pub use engine::{
     Estimate, Interval, Outcomes, expected_shortfall, outcomes, price, price_series, sample_paths,
