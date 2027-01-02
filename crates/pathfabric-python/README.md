@@ -3,6 +3,10 @@
 Fast Monte Carlo prices and Greeks for exotic options, with honest error bars. The engine is written
 in Rust, and this package needs no compiler.
 
+```sh
+pip install pathfabric
+```
+
 ```python
 import pathfabric as pf
 

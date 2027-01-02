@@ -66,7 +66,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: Install from the release page, as the README says
+      - name: Install this version from the release page, before it goes to PyPI
+        shell: bash
         run: |
-          pip install --only-binary=:all: pathfabric --find-links https://github.com/MatthewK84/PathFabric/releases/expanded_assets/${{ github.ref_name }}
+          pip install --only-binary=:all: "pathfabric==${GITHUB_REF_NAME#v}" --find-links https://github.com/MatthewK84/PathFabric/releases/expanded_assets/${{ github.ref_name }}
           python -c "import pathfabric; print(pathfabric.__version__)"

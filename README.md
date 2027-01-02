@@ -2,6 +2,7 @@
 
 [![Checks and deploy](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml/badge.svg)](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml)
 [![crates.io](https://img.shields.io/crates/v/pathfabric.svg)](https://crates.io/crates/pathfabric)
+[![PyPI](https://img.shields.io/pypi/v/pathfabric.svg)](https://pypi.org/project/pathfabric/)
 [![docs.rs](https://img.shields.io/docsrs/pathfabric)](https://docs.rs/pathfabric)
 
 **[Open the live demo](https://matthewk84.github.io/PathFabric/)**. It runs in your browser, with no server. Three examples show where to look, and **Copy link** shares exactly what you see.
@@ -132,10 +133,10 @@ The [open issues](https://github.com/MatthewK84/PathFabric/issues) list what cou
 
 ## Use it from Python
 
-Wheels for Linux, macOS and Windows need no compiler:
+On Linux (x86-64), macOS and Windows, this needs no compiler:
 
 ```sh
-pip install pathfabric --find-links https://github.com/MatthewK84/PathFabric/releases/expanded_assets/v0.1.0
+pip install pathfabric
 ```
 
 ```python
