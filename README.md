@@ -1,6 +1,8 @@
 # PathFabric
 
 [![Checks and deploy](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml/badge.svg)](https://github.com/MatthewK84/PathFabric/actions/workflows/pages.yml)
+[![crates.io](https://img.shields.io/crates/v/pathfabric.svg)](https://crates.io/crates/pathfabric)
+[![docs.rs](https://img.shields.io/docsrs/pathfabric)](https://docs.rs/pathfabric)
 
 **[Open the live demo](https://matthewk84.github.io/PathFabric/)**. It runs in your browser, with no server. Three examples show where to look, and **Copy link** shares exactly what you see.
 
@@ -149,12 +151,11 @@ print(estimate.value, "+/-", estimate.std_error)
 
 ## Use it from Rust
 
-Add it from the repository:
-
-```toml
-[dependencies]
-pathfabric = { git = "https://github.com/MatthewK84/PathFabric", tag = "v0.1.0" }
+```sh
+cargo add pathfabric
 ```
+
+[docs.rs](https://docs.rs/pathfabric) has the full interface.
 
 ```rust
 use pathfabric::conformal::outcome_interval;
